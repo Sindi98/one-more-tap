@@ -8,11 +8,6 @@
 
 config_version=5
 
-[admob]
-
-general/android/app_id="ca-app-pub-3940256099942544~3347511713"
-general/ios/app_id="ca-app-pub-3940256099942544~1458002511"
-
 [animation]
 
 compatibility/default_parent_skeleton_in_mesh_instance_3d=true
