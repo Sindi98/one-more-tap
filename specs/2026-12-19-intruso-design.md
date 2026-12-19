@@ -161,18 +161,18 @@ Dopo la risposta del treno 24 e il suo riscontro, il test finisce (sezione 7.2).
 - Cambia **un solo attributo** rispetto al vagone atteso. Dove lo schema usa due attributi (DOPPIO), ne sbaglia uno solo dei due.
 - **Dal treno 7 in poi non deve saltare all'occhio** *(mia scelta, dopo la revisione)*. Il suo valore sbagliato deve comparire anche in altri vagoni del treno, nello stesso attributo: per esempio un ■ fuori posto in un treno dove ■ c'è già. Così lo trovi solo se hai capito la regola, non con un'occhiata. Nei treni 1-6 un intruso che salta all'occhio è permesso, ed è quello che rende facile il primo blocco: in COSTANTE non c'è altro modo.
 
-**Testimoni.** Il vagone che doveva esserci al posto dell'intruso deve essere dimostrato da **almeno due vagoni regolari**. Con un solo testimone, due vagoni diversi nella stessa posizione dello schema sarebbero un pareggio: quale dei due è quello sbagliato?
-- Negli schemi che si ripetono (COSTANTE, ALTERNANZA, CICLO, RADDOPPIO, SPECCHIO, DOPPIO): almeno due altri vagoni nella stessa posizione del periodo, con il valore atteso. In RADDOPPIO e SPECCHIO conta come testimone anche il vagone gemello dentro il suo blocco.
-- Negli schemi che avanzano di un passo (CONTEGGIO, ROTAZIONE): il passo si vede almeno tre volte tra vagoni regolari vicini, e almeno uno dei due vagoni accanto all'intruso è regolare.
+**Tutti gli schemi si ripetono.** Ogni famiglia della tabella è una sequenza che si ripete con un periodo da 1 a 6: la rotazione torna al punto di partenza dopo 4 vagoni, il conteggio ricomincia. Le regole che seguono valgono quindi allo stesso modo per tutte.
 
-**Lo schema si vede.** Il treno contiene almeno due periodi completi di vagoni regolari. L'intruso non è mai nei primi 3 vagoni né nel primo periodo dello schema: quando arriva all'anello hai già visto lo schema sotto e lo vedi continuare sopra.
+**Testimoni.** In ogni schema, **per ogni posizione del periodo ci sono almeno due vagoni regolari**. Quindi il vagone che doveva esserci al posto dell'intruso è dimostrato da almeno due altri vagoni nella stessa posizione. Con un solo testimone, due vagoni diversi nella stessa posizione sarebbero un pareggio: quale dei due è quello sbagliato? Ne segue anche che lo schema si vede almeno due volte per intero.
+
+**Lo schema si vede.** L'intruso non è mai nei primi 3 vagoni né nel primo periodo dello schema: quando arriva all'anello hai già visto lo schema sotto e lo vedi continuare sopra.
 
 **Intruso unico.**
-- Conta come **un'altra lettura** del treno ogni famiglia della grammatica, con qualsiasi parametro e qualsiasi valore (anche ripetuto), che rispetta le stesse regole: si vedono due periodi interi e, se lascia fuori un vagone, quel vagone ha almeno due testimoni.
+- Conta come **un'altra lettura** del treno ogni ripetizione con un periodo da 1 a 6 che spiega tutti i vagoni tranne al massimo uno e ha almeno due testimoni per ogni posizione del suo periodo. Può spiegarli tutti, oppure lasciarne fuori uno che differisce in uno o più attributi. Comprende tutte le famiglie della grammatica con qualsiasi parametro, e anche letture che la grammatica non genera (per esempio un periodo di 5): è più severo, e quindi più sicuro.
 - Il treno va scartato se un'altra lettura lascia fuori un vagone diverso dall'intruso vero, oppure se un'altra lettura spiega il treno senza lasciare fuori niente.
 - Il controllo si fa **su quello che il giocatore ha visto quando decide**. Per ogni vagone, nel momento in cui è nell'anello, si guardano i vagoni dal primo fino a quelli visibili sopra l'anello. Sono circa 5, e il numero esatto viene dalla distanza della nebbia e dal passo.
   - L'intruso: quei vagoni devono indicare lui, e nessun altro.
-  - Ogni altro vagone, e ogni vagone dei treni senza intruso: quei vagoni non devono indicarlo come intruso.
+  - Ogni altro vagone fino a quello dopo l'intruso, e ogni vagone dei treni senza intruso: quei vagoni non devono indicarlo come intruso.
 - Il generatore scarta i treni che non vanno e ne genera altri, sempre dallo stesso seed, quindi in modo deterministico.
 - Esempio: ▲▲▲▲■▲▲▲▲ resta valido. La lettura "ciclo di 4 (■▲▲▲) con il primo vagone fuori" non conta, perché per quel vagone ci sarebbe un solo testimone.
 
@@ -182,14 +182,14 @@ I vagoni regolari sono uguali al vagone atteso dallo schema, e il fantasma è il
 
 **Ogni test ha la stessa struttura** *(mia scelta, dopo la revisione)*. Una tabella fissa di 24 caselle stabilisce, per ogni treno, la famiglia e gli attributi su cui può agire. Il seed sceglie solo i valori, l'attributo tra quelli ammessi, la lunghezza entro i limiti e la posizione dell'intruso. Così due test casuali hanno la stessa difficoltà, il QI di oggi si confronta con quello di ieri e la taratura del 100 vale per tutti i test. La tabella esatta la scrive chi costruisce, rispettando la tabella sotto.
 
-Ordine di difficoltà delle famiglie: COSTANTE, ALTERNANZA, CICLO di 3, CICLO di 4 e CONTEGGIO, ROTAZIONE, RADDOPPIO, SPECCHIO, DOPPIO. Nessun blocco usa una famiglia più facile di quelle del blocco prima.
+Ordine di difficoltà delle famiglie: COSTANTE, ALTERNANZA, CICLO di 3, CICLO di 4 e CONTEGGIO, ROTAZIONE, ROTAZIONE con un secondo attributo, RADDOPPIO, SPECCHIO, DOPPIO. La difficoltà di una casella è il suo blocco, poi la famiglia: dentro un blocco le famiglie vanno dalla più facile alla più difficile, e nessun blocco comincia con una famiglia più facile di quella con cui comincia il blocco prima. Nell'ultimo blocco le famiglie già viste diventano più difficili, perché agiscono sui pallini o perché l'intruso sbaglia l'attributo meno evidente.
 
 | Treni | Famiglie del blocco | Vagoni per treno | Velocità (unità/s, da tarare) | Peso |
 |---|---|---|---|---|
-| 1-6 | COSTANTE, ALTERNANZA, CICLO di 3 | 8-9 | circa 80 | 1 |
-| 7-12 | CICLO di 3 e di 4 su forma o riempimento, CONTEGGIO, ROTAZIONE | 11-13 | circa 95 | 2 |
-| 13-18 | ROTAZIONE con un secondo attributo che si alterna, RADDOPPIO, SPECCHIO | 15-16 | circa 110 | 3 |
-| 19-24 | RADDOPPIO, SPECCHIO, DOPPIO (anche con la rotazione), con l'intruso che sbaglia l'attributo meno evidente | 15-17 | circa 120 | 4 |
+| 1-6 | COSTANTE, ALTERNANZA, CICLO di 3 | 9 | circa 80 | 1 |
+| 7-12 | CICLO di 3 e di 4 su forma o riempimento, CONTEGGIO, ROTAZIONE | 12-13 | circa 95 | 2 |
+| 13-18 | ROTAZIONE con un secondo attributo che si alterna, RADDOPPIO, SPECCHIO | 16-17 | circa 110 | 3 |
+| 19-24 | RADDOPPIO e SPECCHIO sui pallini, DOPPIO (anche con la rotazione) con l'intruso sull'attributo meno evidente | 16-17 | circa 120 | 4 |
 
 - Le lunghezze servono ai testimoni e lasciano all'intruso almeno 6-10 posizioni possibili per treno, così non lo si indovina dalla posizione. Il passo può scendere un po' nei treni lunghi, purché i vagoni restino ben leggibili.
 - **Treni senza intruso:** esattamente uno per blocco, in una posizione del blocco scelta dal seed. Nel primo blocco può essere solo il treno 5 o 6. Così chi non tocca mai prende sempre gli stessi punti "gratis", 1 + 2 + 3 + 4 = 10 su 60, con qualsiasi seed. C'è un piccolo vantaggio accettato: chi intuisce la regola sa che l'ultimo treno di un blocco senza ancora un treno vuoto non ha l'intruso. Il gioco non lo dice da nessuna parte.
@@ -197,7 +197,7 @@ Ordine di difficoltà delle famiglie: COSTANTE, ALTERNANZA, CICLO di 3, CICLO di
   - nel treno 1, almeno 5 secondi da quando compare il primo vagone a quando l'intruso arriva all'anello;
   - in nessun treno meno di 3 secondi;
   - almeno 0,4 secondi con l'intruso dentro l'anello, oltre alla tolleranza.
-- La difficoltà non scende mai da un treno al successivo: velocità, lunghezza e livello delle famiglie non calano.
+- La difficoltà non scende mai da un treno al successivo: velocità, lunghezza e difficoltà della casella (blocco, poi famiglia) non calano.
 - Un test intero dura circa 3-4 minuti (stima: circa 3,5).
 
 ### 5.7 Il QI
@@ -359,8 +359,7 @@ Nuovo `tests/test_intruso.gd`, con la stessa struttura degli altri (precaricato 
 - **Treni:** sempre esattamente 24. Stesso seed = stessi treni, con larghezze diverse (320, 390, 720) e con sequenze di tocchi diverse. Seed diversi = treni diversi.
 - **Ogni treno, su almeno 20 seed (meglio migliaia di treni):**
   - i vagoni regolari sono uguali all'atteso, il fantasma è uguale all'atteso e l'intruso sbaglia un solo attributo;
-  - due testimoni per il vagone atteso, come da sezione 5.5;
-  - due periodi completi visibili;
+  - almeno due vagoni regolari per ogni posizione del periodo (testimoni), come da sezione 5.5;
   - l'intruso non è nei primi 3 vagoni né nel primo periodo;
   - dal treno 7 il valore sbagliato compare anche in altri vagoni;
   - **intruso unico** su quello che si vede quando decidi: per l'intruso e per ogni altro vagone, provato contro tutta la grammatica;
