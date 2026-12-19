@@ -20,6 +20,7 @@ var _sparkle: AudioStreamWAV
 var _buy: AudioStreamWAV
 var _hit: AudioStreamWAV
 var _goal: AudioStreamWAV
+var _wrong: AudioStreamWAV
 var _perfect: Array[AudioStreamWAV] = []
 
 
@@ -38,6 +39,7 @@ func _ready() -> void:
 	_sparkle = _make([[C5 * 4.0, 0.04], [C5 * 3.0, 0.04], [C5 * 4.0, 0.09]], "triangle", 0.16)
 	_buy = _make([[C5 * 2.0, 0.06], [C5 * 3.0, 0.16]], "triangle", 0.26)
 	_hit = _make([[620.0, 0.03]], "square", 0.15, 0.7)
+	_wrong = _make([[C5 * 0.75, 0.07], [C5 * 0.6, 0.13]], "triangle", 0.2)
 	_goal = _make([[C5, 0.07], [C5 * 1.5, 0.07], [C5 * 2.0, 0.2]], "square", 0.18)
 	for n in PENTATONIC:
 		_perfect.append(_make([[C5 * pow(2.0, n / 12.0), 0.13]], "triangle", 0.34))
@@ -78,6 +80,11 @@ func hit() -> void:
 ## AIR HOCKEY: your team scored.
 func goal() -> void:
 	_play(_goal)
+
+
+## INTRUSO: a wrong answer. Soft, two notes down: the test goes on.
+func wrong() -> void:
+	_play(_wrong)
 
 
 func die() -> void:

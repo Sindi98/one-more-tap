@@ -219,3 +219,36 @@ DAILY_FIRST,Set today's score to beat,Fai il punteggio da battere oggi,Marca el 
 DAILY_NEW_RECORD,NEW BEST TODAY,NUOVO RECORD DI OGGI,NUEVO RÉCORD DE HOY,NOVO RECORDE DE HOJE,NEUER TAGESREKORD,NOUVEAU RECORD DU JOUR
 DAILY_CARD,DAILY #%d · %s,SFIDA #%d · %s,RETO #%d · %s,DESAFIO #%d · %s,TAG #%d · %s,DÉFI #%d · %s
 DAILY_SHARE_TEXT,Daily challenge #%d on One More Tap: I scored %d in %s. Can you beat me? %s,Sfida del giorno #%d su One More Tap: ho fatto %d a %s. Riesci a battermi? %s,Reto del día #%d en One More Tap: hice %d puntos en %s. ¿Me puedes ganar? %s,Desafio do dia #%d no One More Tap: fiz %d pontos em %s. Consegue me vencer? %s,Tages-Challenge #%d in One More Tap: %d Punkte in %s. Schlägst du mich? %s,Défi du jour #%d sur One More Tap : j'ai fait %d points en %s. Tu peux me battre ? %s
+MODE_INTRUSO,ODD ONE,INTRUSO,INTRUSO,INTRUSO,ANDERS,INTRUS
+RULES_INTRUSO_1,Find the shape that breaks the pattern.,Trova la forma che rompe lo schema.,Encuentra la forma que rompe el patrón.,Ache a forma que quebra o padrão.,"Finde die Form, die das Muster bricht.",Trouve la forme qui casse le motif.
+RULES_INTRUSO_2,Tap it as it passes through the ring.,Toccala quando passa nell'anello.,Tócala cuando pase por el anillo.,Toque nela quando passar no anel.,"Tippe, wenn sie durch den Ring fährt.",Touche-la quand elle passe dans l'anneau.
+RULES_INTRUSO_3,No odd one? Don't tap.,Nessun intruso? Non toccare.,¿Ningún intruso? No toques.,Nenhum intruso? Não toque.,Nichts anders? Nicht tippen.,Pas d'intrus ? Ne touche pas.
+RIGHT,RIGHT,GIUSTO,BIEN,CERTO,RICHTIG,JUSTE
+RESULT_WRONG,NOT THIS ONE,NON ERA QUESTO,NO ERA ESTE,NÃO ERA ESTE,NICHT DIESER,PAS CELUI-CI
+RESULT_NO_INTRUDER,NO ODD ONE,NESSUN INTRUSO,NINGÚN INTRUSO,NENHUM INTRUSO,ALLES PASST,AUCUN INTRUS
+RESULT_MISSED,IT WENT BY,È PASSATO,SE TE PASÓ,PASSOU,VERPASST,IL EST PASSÉ
+STATS_INTRUSO,%d right out of %d,%d giuste su %d,%d aciertos de %d,%d certas de %d,%d von %d richtig,%d bonnes réponses sur %d
+IQ_TITLE,YOUR IQ,IL TUO QI,TU CI,SEU QI,DEIN IQ,TON QI
+IQ_DISCLAIMER,"A game estimate, not a clinical test","Stima di gioco, non è un test clinico","Estimación de juego, no un test clínico","Estimativa de jogo, não um teste clínico","Schätzung im Spiel, kein klinischer Test","Estimation de jeu, pas un test clinique"
+BEST_IQ,BEST IQ %d,RECORD QI %d,MEJOR CI %d,RECORDE QI %d,BESTER IQ %d,MEILLEUR QI %d
+FIRST_IQ,Find out your IQ,Scopri il tuo QI,Descubre tu CI,Descubra seu QI,Finde deinen IQ heraus,Découvre ton QI
+BAND_BELOW,BELOW AVERAGE,SOTTO LA MEDIA,BAJO LA MEDIA,ABAIXO DA MÉDIA,UNTER DEM SCHNITT,SOUS LA MOYENNE
+BAND_AVERAGE,AVERAGE,NELLA MEDIA,EN LA MEDIA,NA MÉDIA,IM SCHNITT,DANS LA MOYENNE
+BAND_ABOVE,ABOVE AVERAGE,SOPRA LA MEDIA,SOBRE LA MEDIA,ACIMA DA MÉDIA,ÜBER DEM SCHNITT,AU-DESSUS DE LA MOYENNE
+BAND_HIGH,VERY HIGH,MOLTO ALTO,MUY ALTO,MUITO ALTO,SEHR HOCH,TRÈS ÉLEVÉ
+DAILY_ON_INTRUSO,"The same 24 trains for everyone, today only.
+Only your first try counts!","Stessi 24 treni per tutti, solo oggi.
+Conta solo la prima prova!","Los mismos 24 trenes para todos, solo hoy.
+¡Solo cuenta tu primer intento!","Os mesmos 24 trens para todos, só hoje.
+Só a primeira tentativa conta!","Dieselben 24 Züge für alle, nur heute.
+Nur dein erster Versuch zählt!","Les mêmes 24 trains pour tous, aujourd'hui.
+Seul ton premier essai compte !"
+DAILY_DONE_IQ,TODAY'S IQ %d · other tries don't count,QI DI OGGI %d · le altre prove non contano,CI DE HOY %d · los demás intentos no cuentan,QI DE HOJE %d · as outras tentativas não contam,IQ HEUTE %d · weitere Versuche zählen nicht,QI DU JOUR %d · les autres essais ne comptent pas
+DAILY_USED,Today's try is used,Prova di oggi già usata,El intento de hoy ya está usado,A tentativa de hoje já foi usada,Der heutige Versuch ist verbraucht,L'essai du jour est déjà utilisé
+DAILY_COUNTED,YOUR IQ TODAY,IL TUO QI DI OGGI,TU CI DE HOY,SEU QI DE HOJE,DEIN IQ HEUTE,TON QI DU JOUR
+DAILY_PRACTICE,PRACTICE · DOESN'T COUNT,PROVA LIBERA · NON CONTA,PRÁCTICA · NO CUENTA,TREINO · NÃO CONTA,ÜBUNG · ZÄHLT NICHT,ENTRAÎNEMENT · NE COMPTE PAS
+CARD_IQ,IQ · %s,QI · %s,CI · %s,QI · %s,IQ · %s,QI · %s
+CARD_RIDDLE,FIND THE ODD ONE?,TROVI L'INTRUSO?,¿VES EL INTRUSO?,ACHA O INTRUSO?,WAS IST ANDERS?,TU VOIS L'INTRUS ?
+CARD_IQ_NOTE,Game estimate,Stima di gioco,Estimación de juego,Estimativa de jogo,Schätzung im Spiel,Estimation de jeu
+SHARE_TEXT_INTRUSO,I got IQ %d in ODD ONE on One More Tap (a game estimate). Can you find the odd one? %s,Ho fatto QI %d a INTRUSO su One More Tap (stima di gioco). Trovi l'intruso? %s,Saqué CI %d en INTRUSO en One More Tap (estimación de juego). ¿Encuentras el intruso? %s,Fiz QI %d no INTRUSO no One More Tap (estimativa de jogo). Acha o intruso? %s,"Ich habe IQ %d in ANDERS bei One More Tap (Schätzung im Spiel). Siehst du, was anders ist? %s",J'ai fait QI %d à INTRUS sur One More Tap (estimation de jeu). Tu trouves l'intrus ? %s
+DAILY_SHARE_TEXT_INTRUSO,Daily challenge #%d on One More Tap: IQ %d in ODD ONE. Can you beat it? %s,Sfida del giorno #%d su One More Tap: QI %d a INTRUSO. Riesci a fare meglio? %s,Reto del día #%d en One More Tap: CI %d en INTRUSO. ¿Lo superas? %s,Desafio do dia #%d no One More Tap: QI %d no INTRUSO. Consegue superar? %s,Tages-Challenge #%d in One More Tap: IQ %d in ANDERS. Schaffst du mehr? %s,Défi du jour #%d sur One More Tap : QI %d à INTRUS. Tu fais mieux ? %s

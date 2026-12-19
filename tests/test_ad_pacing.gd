@@ -1,5 +1,6 @@
 extends SceneTree
-## Headless tests for when full-screen ads may appear. Run from the project folder:
+## Headless tests for when full-screen ads may appear, and for the AdMob app
+## IDs the builds carry. Run from the project folder:
 ##   godot --headless --path . --script res://tests/test_ad_pacing.gd
 ## Exit code 0 = all passed.
 
@@ -12,6 +13,7 @@ func _init() -> void:
 	_test_no_ad_right_after_launch()
 	_test_needs_runs_and_time()
 	_test_rewarded_resets()
+	_test_app_ids()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -56,3 +58,20 @@ func _test_rewarded_resets() -> void:
 	p.ad_shown(500.0)  # the player watched a video to continue
 	p.run_finished()
 	_check(not p.should_show_interstitial(510.0), "no interstitial right after a rewarded ad")
+
+
+## The AdMob plugin writes these into the Android manifest and the iOS
+## Info.plist as they are. Left empty, the Android build starts no ads at all
+## (no CONTINUE video, no REFILL) and the iPhone one closes at launch. Until
+## the real ones go in, they are Google's test IDs. Not saved at all, the
+## plugin uses the test IDs by itself.
+func _test_app_ids() -> void:
+	for platform in ["android", "ios"]:
+		var path := "admob/general/%s/app_id" % platform
+		if not ProjectSettings.has_setting(path):
+			continue
+		var id := str(ProjectSettings.get_setting(path))
+		_check(
+			id.begins_with("ca-app-pub-") and "~" in id,
+			"%s: the AdMob app ID is a real one or Google's test one, not \"%s\"" % [platform, id]
+		)

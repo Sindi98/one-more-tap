@@ -42,8 +42,27 @@ func burst(at: Vector2, count: int, color: Color, power := 1.0) -> void:
 		_particles.append(particle)
 
 
-func float_text(text: String, at: Vector2, color: Color) -> void:
-	_floaters.append({"text": text, "p": at, "t": 0.0, "color": color})
+## max_width: the label shrinks to fit it (0: the usual size), so a long word
+## in some language stays where it was put instead of sliding over the game.
+func float_text(text: String, at: Vector2, color: Color, max_width := 0.0) -> void:
+	_floaters.append(
+		{"text": text, "p": at, "t": 0.0, "color": color, "size": text_size(text, max_width)}
+	)
+
+
+## The font size a floating label gets so that it is at most `max_width` wide.
+func text_size(text: String, max_width := 0.0) -> int:
+	var size := int(17.0 * unit)
+	if max_width <= 0.0 or _font == null:
+		return size
+	var w := text_width(text, size)
+	if w <= max_width:
+		return size
+	return maxi(8, floori(size * max_width / w))
+
+
+func text_width(text: String, size: int) -> float:
+	return _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x if _font else 0.0
 
 
 func tick(delta: float) -> void:
@@ -80,9 +99,9 @@ func _draw_particles() -> void:
 
 
 func _draw_floaters() -> void:
-	var size := int(17.0 * unit)
 	var margin := 12.0 * unit
 	for f in _floaters:
+		var size: int = f.get("size", int(17.0 * unit))
 		var t: float = f["t"] / FLOAT_TIME
 		var col: Color = f["color"]
 		var text: String = f["text"]

@@ -13,6 +13,9 @@ var _neon_labels: Array[Label] = []  ## labels whose colour follows the theme
 var _mode: Label
 var _score: Label
 var _record: Label
+var _iq_note: Label  ## INTRUSO: "game estimate" under the IQ
+var _challenge: Label
+var _strip: RiddleStrip  ## INTRUSO: a train to solve, in the clear band
 
 
 func _init(display: Font, body: Font, body_bold: Font) -> void:
@@ -51,6 +54,21 @@ func _init(display: Font, body: Font, body_bold: Font) -> void:
 	top.add_child(_score)
 	_record = _label("", body_bold, 32, Hud.MUTED)
 	top.add_child(_record)
+	_iq_note = _label(tr("CARD_IQ_NOTE"), body, 24, Hud.MUTED)
+	_iq_note.visible = false
+	top.add_child(_iq_note)
+
+	# The riddle sits in the band the shades leave clear (58% to 80%).
+	var band := CenterContainer.new()
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.anchor_left = 0.0
+	band.anchor_right = 1.0
+	band.anchor_top = 0.6
+	band.anchor_bottom = 0.78
+	root.add_child(band)
+	_strip = RiddleStrip.new()
+	_strip.visible = false
+	band.add_child(_strip)
 
 	var bottom := _vbox(6)
 	root.add_child(bottom)
@@ -58,14 +76,15 @@ func _init(display: Font, body: Font, body_bold: Font) -> void:
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.offset_top = -64.0
 	bottom.offset_bottom = -64.0
-	var challenge := _label(tr("CARD_CHALLENGE"), display, 42, Hud.INK, true)
-	_neon_labels.append(challenge)
-	bottom.add_child(challenge)
+	_challenge = _label(tr("CARD_CHALLENGE"), display, 42, Hud.INK, true)
+	_neon_labels.append(_challenge)
+	bottom.add_child(_challenge)
 	bottom.add_child(_label(tr("CARD_FREE"), body, 26, Hud.INK))
 
 
 ## Renders the card and returns the picture. `view` is the size of the screen in
 ## game units and `center` the camera position: the card frames the same world.
+## riddle: INTRUSO's card train, shown to solve instead of the usual challenge.
 func render(
 	world: World2D,
 	center: Vector2,
@@ -74,7 +93,8 @@ func render(
 	mode_name: String,
 	score: String,
 	record: String,
-	new_record: bool
+	new_record: bool,
+	riddle: IntrusoGrammar.Train = null
 ) -> Image:
 	world_2d = world
 	size_2d_override = Vector2i(view.round())
@@ -87,6 +107,11 @@ func render(
 	_score.label_settings.shadow_color = Color(neon, 0.4)
 	_record.text = record
 	_record.label_settings.font_color = neon if new_record else Hud.MUTED
+	_strip.visible = riddle != null
+	_iq_note.visible = riddle != null
+	if riddle != null:
+		_strip.set_train(riddle, neon)
+	_challenge.text = tr("CARD_RIDDLE") if riddle != null else tr("CARD_CHALLENGE")
 	for l in _neon_labels:
 		l.label_settings.font_color = neon
 		l.label_settings.shadow_color = Color(neon, 0.32)

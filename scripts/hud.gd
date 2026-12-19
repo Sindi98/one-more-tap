@@ -27,16 +27,21 @@ const SHADE := UiKit.SHADE
 const BUTTON_W := 380.0
 const BUTTON_PAIR_W := 310.0  ## CONTINUE and RETRY side by side
 const MODE_BUTTON_W := 206.0
+const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
+const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
 
 ## Game modes, in the order of the picker, with their translation keys. Every
 ## text on screen is a key of assets/i18n/strings.csv, shown in the device's
-## language (Italian or English).
-const MODE_NAMES := {"zigzag": "MODE_ZIGZAG", "tower": "MODE_TOWER", "runner": "MODE_RUNNER"}
+## language.
+const MODE_NAMES := {
+	"zigzag": "MODE_ZIGZAG", "tower": "MODE_TOWER", "runner": "MODE_RUNNER", "intruso": "MODE_INTRUSO"
+}
 const RULES := {
 	"zigzag": ["RULES_ZIGZAG_1", "RULES_ZIGZAG_2", "RULES_ZIGZAG_3"],
 	"tower": ["RULES_TOWER_1", "RULES_TOWER_2", "RULES_TOWER_3"],
 	"runner": ["RULES_RUNNER_1", "RULES_RUNNER_2", "RULES_RUNNER_3"],
+	"intruso": ["RULES_INTRUSO_1", "RULES_INTRUSO_2", "RULES_INTRUSO_3"],
 }
 const REASONS := {
 	"zigzag":
@@ -55,9 +60,13 @@ const REASONS := {
 		"late": ["REASON_LATE", "REASON_RUNNER_LATE"],
 		"high": ["REASON_HIGH", "REASON_RUNNER_HIGH"],
 	},
+	# A test does not end in a fall: its result has a screen of its own.
+	"intruso": {"late": ["IQ_TITLE", "IQ_DISCLAIMER"]},
 }
 
 var shop_panel: ShopPanel  ## Main listens to it and fills it
+## Set by Main: today's INTRUSO attempt is used, so the start screen says so.
+var daily_used := false
 var lobby_panel: LobbyPanel  ## HockeyGame listens to it and fills it
 
 var _display: Font
@@ -100,6 +109,10 @@ var _final: Label
 var _record: Label
 var _stats: Label
 var _unlocked: Label
+var _iq_bar: IqBar  ## INTRUSO's result only
+var _disclaimer: Label  ## INTRUSO's result only: a game estimate, not a clinical test
+var _note: Label  ## INTRUSO in the daily challenge: the attempt that counts, or practice
+var _result_mode := false  ## the panel shows an INTRUSO result, not a game over
 var _continue: Button
 var _continue_hint: Label
 var _retry: Button
@@ -160,6 +173,11 @@ func _ready() -> void:
 func show_start(best: int, notice := "") -> void:
 	var first := tr("DAILY_FIRST") if _daily > 0 else tr("FIRST_RECORD")
 	_start_best.text = "%s  %d" % [tr(_best_key()), best] if best > 0 else first
+	if _mode == "intruso":
+		if _daily > 0 and daily_used:
+			_start_best.text = tr("DAILY_DONE_IQ") % best if best > 0 else tr("DAILY_USED")
+		else:
+			_start_best.text = tr("BEST_IQ") % best if best > 0 else tr("FIRST_IQ")
 	_set_panel(_start)
 	_top.visible = false
 	if not notice.is_empty():
@@ -232,6 +250,7 @@ func show_over(
 ) -> void:
 	var reasons: Dictionary = REASONS[_mode]
 	var r: Array = reasons.get(reason, reasons["late"])
+	_set_result_mode(false)
 	_reason.text = tr(r[0])
 	_reason_sub.text = tr(r[1])
 	_final.text = _format(score)
@@ -248,6 +267,53 @@ func show_over(
 	_top.visible = false
 	_over_box.modulate.a = 0.0
 	create_tween().tween_property(_over_box, "modulate:a", 1.0, 0.18)
+
+
+## INTRUSO's result, on the game over panel: the IQ, its band, the scale with
+## the record before (best_before), the right answers out of 24 and the
+## disclaimer. note: "" a test, "daily" the daily attempt that counts,
+## "practice" a daily retry, which counts for nothing. No continue, and no
+## "tap anywhere": only RETRY starts another test.
+func show_result(
+	iq: int, best_before: int, new_record: bool, correct: int, note: String, can_share: bool
+) -> void:
+	_set_result_mode(true)
+	_reason.text = tr("IQ_TITLE")
+	_reason_sub.text = tr("BAND_" + Intruso.band_for(iq).to_upper())
+	_final.text = str(iq)
+	_iq_bar.color = _neon
+	_iq_bar.set_iq(iq, best_before)
+	if new_record:
+		_record.text = tr("NEW_RECORD")
+	else:
+		_record.text = tr("BEST_IQ") % best_before if best_before > 0 else ""
+	_record.label_settings.font_color = _neon if new_record else MUTED
+	_new_record = new_record
+	_stats.text = tr("STATS_INTRUSO") % [correct, Intruso.TRAINS]
+	var notes := {"daily": "DAILY_COUNTED", "practice": "DAILY_PRACTICE"}
+	_note.text = tr(notes[note]) if notes.has(note) else ""
+	_note.visible = notes.has(note)
+	_unlocked.visible = false
+	_share.visible = can_share
+	set_continue_offer("", 0)
+	_tap_hint.visible = false
+	_set_panel(_over)
+	_top.visible = false
+	_over_box.modulate.a = 0.0
+	create_tween().tween_property(_over_box, "modulate:a", 1.0, 0.18)
+
+
+## The game over panel serves both: a fall (red reason) or an INTRUSO result.
+func _set_result_mode(on: bool) -> void:
+	_result_mode = on
+	var c := _neon if on else HOT
+	_reason.label_settings.font_color = c
+	_reason.label_settings.shadow_color = Color(c, 0.3)
+	_iq_bar.visible = on
+	_disclaimer.visible = on
+	_tap_hint.visible = true
+	if not on:
+		_note.visible = false
 
 
 ## Rules on the start screen, reasons on the game over panel, score digits and
@@ -286,6 +352,11 @@ func set_score(score: int, pop := false) -> void:
 		# (the label width changes with the digits), which would flatten the pop.
 		var pt := _score_tween.tween_property(_score, "scale", Vector2.ONE, 0.14)
 		pt.from(Vector2(1.16, 1.16)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## INTRUSO: the train coming, "7/24", in place of the score.
+func set_progress(done: int, total: int) -> void:
+	_score.text = "%d/%d" % [mini(done + 1, total), total]
 
 
 func set_best(best: int) -> void:
@@ -350,14 +421,20 @@ func set_consent_available(available: bool) -> void:
 
 
 ## A picture of the run on the game over panel: the world around `center`
-## with the mode, the score and the record on top (see ShareCard).
-func share_image(world: World2D, center: Vector2) -> Image:
+## with the mode, the score and the record on top (see ShareCard). riddle:
+## INTRUSO's card train. counted: false for a daily retry, which is shared as
+## a plain test.
+func share_image(
+	world: World2D, center: Vector2, riddle: IntrusoGrammar.Train = null, counted := true
+) -> Image:
 	var view := get_viewport().get_visible_rect().size
 	var mode_name := tr(MODE_NAMES[_mode])
-	if _daily > 0:
+	if _daily > 0 and counted:
 		mode_name = tr("DAILY_CARD") % [_daily, mode_name]
+	elif riddle != null:
+		mode_name = tr("CARD_IQ") % mode_name
 	return await _card.render(
-		world, center, view, _neon, mode_name, _final.text, _record.text, _new_record
+		world, center, view, _neon, mode_name, _final.text, _record.text, _new_record, riddle
 	)
 
 
@@ -375,6 +452,11 @@ func set_hue(hue: float) -> void:
 		l.label_settings.font_color = _neon
 		l.label_settings.shadow_color = Color(_neon, 0.32)
 	_score.label_settings.shadow_color = Color(_neon, 0.4)
+	if _result_mode:
+		_reason.label_settings.font_color = _neon
+		_reason.label_settings.shadow_color = Color(_neon, 0.3)
+		_iq_bar.color = _neon
+		_iq_bar.queue_redraw()
 	UiKit.style_button(_retry, _display, 40, _neon)
 	UiKit.style_button(_continue, _display, 40, _neon)
 	UiKit.style_button(_refill, _display, 40, _neon)
@@ -474,7 +556,7 @@ func _build_start() -> void:
 	for mode in MODE_NAMES:
 		var b := Button.new()
 		b.text = tr(MODE_NAMES[mode])
-		b.custom_minimum_size = Vector2(MODE_BUTTON_W, 84)
+		b.custom_minimum_size = Vector2(PICKER_BUTTON_W, 84)
 		b.focus_mode = Control.FOCUS_NONE
 		UiKit.on_press(b, func() -> void: mode_pressed.emit(mode))
 		_modes.add_child(b)
@@ -498,8 +580,20 @@ func _build_over() -> void:
 	_over_box.add_child(_reason_sub)
 	_over_box.add_child(UiKit.spacer(12))
 	_over_box.add_child(_final)
+	_iq_bar = IqBar.new()
+	_iq_bar.font = _body_bold
+	_iq_bar.muted = MUTED
+	_iq_bar.visible = false
+	_over_box.add_child(_iq_bar)
 	_over_box.add_child(_record)
 	_over_box.add_child(_stats)
+	_note = UiKit.label("", _body_bold, 26, _neon)
+	_note.visible = false
+	_neon_labels.append(_note)
+	_over_box.add_child(_note)
+	_disclaimer = UiKit.label(tr("IQ_DISCLAIMER"), _body, 24, MUTED)
+	_disclaimer.visible = false
+	_over_box.add_child(_disclaimer)
 	_unlocked = UiKit.label("", _body_bold, 26, _neon, true)
 	_unlocked.visible = false
 	_neon_labels.append(_unlocked)
@@ -733,7 +827,7 @@ func _style_mode_buttons() -> void:
 		b.text = tr(MODE_NAMES[mode])
 		if _mode_locks.has(mode):
 			b.text += " " + _mode_locks[mode]
-	UiKit.style_picker(_mode_buttons, _mode, _display, 30, _neon)
+	UiKit.style_picker(_mode_buttons, _mode, _display, PICKER_FONT, _neon)
 
 
 ## DAILY is outlined; while it is on it is filled and shows today's number.
