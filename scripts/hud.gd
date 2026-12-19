@@ -417,14 +417,20 @@ func set_consent_available(available: bool) -> void:
 
 
 ## A picture of the run on the game over panel: the world around `center`
-## with the mode, the score and the record on top (see ShareCard).
-func share_image(world: World2D, center: Vector2) -> Image:
+## with the mode, the score and the record on top (see ShareCard). riddle:
+## INTRUSO's card train. counted: false for a daily retry, which is shared as
+## a plain test.
+func share_image(
+	world: World2D, center: Vector2, riddle: IntrusoGrammar.Train = null, counted := true
+) -> Image:
 	var view := get_viewport().get_visible_rect().size
 	var mode_name := tr(MODE_NAMES[_mode])
-	if _daily > 0:
+	if _daily > 0 and counted:
 		mode_name = tr("DAILY_CARD") % [_daily, mode_name]
+	elif riddle != null:
+		mode_name = tr("CARD_IQ") % mode_name
 	return await _card.render(
-		world, center, view, _neon, mode_name, _final.text, _record.text, _new_record
+		world, center, view, _neon, mode_name, _final.text, _record.text, _new_record, riddle
 	)
 
 

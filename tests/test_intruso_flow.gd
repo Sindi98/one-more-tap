@@ -25,6 +25,7 @@ func _initialize() -> void:
 	await _test_resume_tap_is_not_an_answer()
 	await _test_daily_first_attempt_counts()
 	await _test_daily_attempt_survives_restart()
+	await _test_share_texts()
 	_restore_save()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -251,4 +252,32 @@ func _test_daily_attempt_survives_restart() -> void:
 	_run(game, _oracle, func() -> bool: return game.state == game.State.OVER)
 	_check(game.hud._note.text == tr("DAILY_PRACTICE"), "the next one is practice")
 	_check(game.daily.best_of("intruso") == 0 and game.best["intruso"] == 0, "and records nothing")
+	await _drop(game)
+
+
+func _test_share_texts() -> void:
+	_fresh()
+	var game = await _game()
+	_intruso(game)
+	game._press()
+	_run(game, _oracle, func() -> bool: return game.state == game.State.OVER)
+	var text: String = game._share_text()
+	_check("145" in text and Social.SITE_URL in text, "the text has the IQ and the link (%s)" % text)
+	_check(text == tr("SHARE_TEXT_INTRUSO") % [145, Social.SITE_URL], "INTRUSO's own wording")
+	var strip := RiddleStrip.new()
+	strip.set_train(game.run.card, Color.WHITE)
+	_check(strip.count == game.run.card.wagons.size(), "the riddle shows every wagon of the card train")
+	_check(strip.custom_minimum_size.x <= 720.0, "and fits the card (%.0f of 720)" % strip.custom_minimum_size.x)
+	strip.free()
+	# today's attempt shares as the daily challenge; a retry as a plain test
+	game._state_time = 1.1
+	game._on_menu_pressed()
+	game._on_daily_pressed()
+	game._press()
+	_run(game, _oracle, func() -> bool: return game.state == game.State.OVER)
+	_check("#" in game._share_text(), "the attempt that counts shares as the daily challenge")
+	game._state_time = 1.1
+	game._on_retry_pressed()
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	_check(game._share_text() == tr("SHARE_TEXT_INTRUSO") % [70, Social.SITE_URL], "a practice run shares as a plain test")
 	await _drop(game)

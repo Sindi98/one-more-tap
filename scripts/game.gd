@@ -807,16 +807,29 @@ func _on_share_pressed() -> void:
 	if state != State.OVER or _sharing:
 		return
 	_sharing = true
-	var image: Image = await hud.share_image(get_viewport().world_2d, camera.position)
+	var riddle: IntrusoGrammar.Train = (run as Intruso).card if _is_test() else null
+	var counted := _run_day < 0 or _run_counts
+	var image: Image = await hud.share_image(
+		get_viewport().world_2d, camera.position, riddle, counted
+	)
 	_sharing = false
 	if state != State.OVER:
 		return  # the player started again meanwhile: no share sheet over a run
+	social.share(image, _share_text())
+
+
+## The text sent with the picture. INTRUSO says IQ and invites to the riddle;
+## a daily retry, which counts for nothing, is shared as a plain test.
+func _share_text() -> String:
 	var mode_name := tr(Hud.MODE_NAMES[mode])
-	var text := tr("SHARE_TEXT") % [_result(), mode_name, Social.SITE_URL]
+	if _is_test():
+		if _run_day >= 0 and _run_counts:
+			return tr("DAILY_SHARE_TEXT_INTRUSO") % [Daily.number(_run_day), _result(), Social.SITE_URL]
+		return tr("SHARE_TEXT_INTRUSO") % [_result(), Social.SITE_URL]
 	if _run_day >= 0:
 		var number := Daily.number(_run_day)
-		text = tr("DAILY_SHARE_TEXT") % [number, _result(), mode_name, Social.SITE_URL]
-	social.share(image, text)
+		return tr("DAILY_SHARE_TEXT") % [number, _result(), mode_name, Social.SITE_URL]
+	return tr("SHARE_TEXT") % [_result(), mode_name, Social.SITE_URL]
 
 
 func _on_mute_pressed() -> void:
