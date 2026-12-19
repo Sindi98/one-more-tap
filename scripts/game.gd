@@ -36,6 +36,7 @@ const SHOP_CAMERA_SHIFT := 0.2  ## shop open: the game behind slides down, below
 const DEATH_PAUSE := 0.6  ## seconds of slow fall before the game over panel
 const TEST_END_PAUSE := 0.8  ## INTRUSO: a beat after the last train, before the IQ
 const RESTART_LOCK := 0.35  ## ignore taps right after game over (no accidental restarts)
+const RESULT_LOCK := 1.0  ## INTRUSO: RETRY waits this long; a tap on the screen never restarts
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
 const SAVE_PATH := "user://save.cfg"
@@ -54,6 +55,7 @@ var daily_on := false  ## the start screen plays the daily challenge, not a rand
 
 var _state_time := 0.0
 var _new_record := false  ## the run just lost set a new record
+var _best_before := 0  ## the record before that run (INTRUSO's result shows it on the scale)
 var _unlocked_looks := PackedStringArray()  ## names of the looks that record unlocked
 var _shake := 0.0
 var _cam := Vector2.ZERO
@@ -218,7 +220,8 @@ func _press() -> void:
 			_set_state(State.PLAYING)
 			hud.show_playing()
 		State.OVER:
-			if _state_time >= RESTART_LOCK:
+			# An INTRUSO result is not thrown away by a tap: RETRY only.
+			if not _is_test() and _state_time >= RESTART_LOCK:
 				_restart()
 		State.REVIVE:
 			if _state_time >= REVIVE_LOCK:
@@ -296,13 +299,15 @@ func _restart() -> void:
 ## may show (when one is due), before the results.
 func _show_over() -> void:
 	var beat_record := false
+	var value := _result()
 	_unlocked_looks.clear()
+	_best_before = best[mode]
 	if _run_day >= 0:
 		# The daily challenge has a best of the day of its own: the records,
 		# and the looks they unlock, are for random tracks.
-		_new_record = daily.record(mode, _run_day, run.score)
+		_new_record = daily.record(mode, _run_day, value)
 	else:
-		_new_record = run.score > best[mode]
+		_new_record = value > best[mode]
 		beat_record = _new_record and best[mode] > 0  # the first run always sets one
 		if _new_record:
 			for id in Catalog.LOOKS:
@@ -311,30 +316,41 @@ func _show_over() -> void:
 					not unlock.is_empty()
 					and unlock[0] == mode
 					and best[mode] < unlock[1]
-					and run.score >= unlock[1]
+					and value >= unlock[1]
 				):
 					_unlocked_looks.append(tr(Catalog.LOOKS[id]["name"]))
-			best[mode] = run.score
+			best[mode] = value
 	if _new_record:
 		sfx.record()
+	elif _is_test():
+		sfx.milestone()
 	reviews.run_finished()
 	_save()
 	hud.set_best(0 if _is_test() else _shown_best())
 	ads.run_finished()
-	if ads.show_interstitial_if_due(_show_over_panel):
+	# INTRUSO's IQ never waits behind an ad: the interstitial, if due, comes
+	# when the player leaves the result (see _leave_result).
+	if not _is_test() and ads.show_interstitial_if_due(_show_over_panel):
 		_set_state(State.AD)
 		hud.show_overlay(null)
 		return
 	_show_over_panel()
 	# A record that beats an earlier one is a good moment to ask for a review,
 	# once the panel has been seen. Never right after an interstitial.
-	if social.can_review() and reviews.should_ask(beat_record, _now()):
+	var happy := beat_record and (not _is_test() or value >= 100)  # never after a poor IQ
+	if social.can_review() and reviews.should_ask(happy, _now()):
 		social.prepare_review()
 		get_tree().create_timer(REVIEW_DELAY).timeout.connect(_ask_review)
 
 
 func _show_over_panel() -> void:
 	_set_state(State.OVER)
+	if _is_test():
+		var test := run as Intruso
+		hud.show_result(
+			test.iq, _best_before, _new_record, test.correct, _result_note(), social.can_share()
+		)
+		return
 	hud.show_over(
 		run.score,
 		_shown_best(),
@@ -353,6 +369,26 @@ func _ask_review() -> void:
 	if state == State.OVER and social.launch_review():
 		reviews.asked(_now())
 		_save()
+
+
+## What a run is worth for records and sharing: INTRUSO's IQ, or the score.
+func _result() -> int:
+	return (run as Intruso).iq if run is Intruso else run.score
+
+
+## INTRUSO in the daily challenge: whether this attempt counts (see Daily).
+func _result_note() -> String:
+	return ""
+
+
+## Leaving INTRUSO's result: the interstitial, if one is due, comes now, after
+## the IQ was seen; then `then` (a new test, or the mode menu).
+func _leave_result(then: Callable) -> void:
+	if ads.show_interstitial_if_due(then):
+		_set_state(State.AD)
+		hud.show_overlay(null)
+	else:
+		then.call()
 
 
 ## One line about the run for the game over panel.
@@ -498,7 +534,12 @@ func _on_died(_reason: String) -> void:
 
 
 func _on_retry_pressed() -> void:
-	if state == State.OVER and _state_time >= RESTART_LOCK:
+	if state != State.OVER:
+		return
+	if _is_test():
+		if _state_time >= RESULT_LOCK:
+			_leave_result(_restart)
+	elif _state_time >= RESTART_LOCK:
 		_restart()
 
 
@@ -513,7 +554,12 @@ func _on_mode_pressed(m: String) -> void:
 
 
 func _on_menu_pressed() -> void:
-	if state == State.NO_LIVES or (state == State.OVER and _state_time >= RESTART_LOCK):
+	if state == State.NO_LIVES:
+		_set_mode(mode)
+	elif state == State.OVER and _is_test():
+		if _state_time >= RESULT_LOCK:
+			_leave_result(func() -> void: _set_mode(mode))
+	elif state == State.OVER and _state_time >= RESTART_LOCK:
 		_set_mode(mode)
 
 
@@ -737,10 +783,10 @@ func _on_share_pressed() -> void:
 	if state != State.OVER:
 		return  # the player started again meanwhile: no share sheet over a run
 	var mode_name := tr(Hud.MODE_NAMES[mode])
-	var text := tr("SHARE_TEXT") % [run.score, mode_name, Social.SITE_URL]
+	var text := tr("SHARE_TEXT") % [_result(), mode_name, Social.SITE_URL]
 	if _run_day >= 0:
 		var number := Daily.number(_run_day)
-		text = tr("DAILY_SHARE_TEXT") % [number, run.score, mode_name, Social.SITE_URL]
+		text = tr("DAILY_SHARE_TEXT") % [number, _result(), mode_name, Social.SITE_URL]
 	social.share(image, text)
 
 
@@ -800,6 +846,9 @@ func _load_save() -> void:
 	if cfg.load(SAVE_PATH) == OK:
 		for m in MODES:
 			best[m] = int(cfg.get_value("score", _best_key(m), 0))
+		var iq: int = best["intruso"]
+		if iq != 0 and (iq < Intruso.IQ_MIN or iq > Intruso.IQ_MAX):
+			best["intruso"] = 0  # not an IQ this game could give
 		muted = bool(cfg.get_value("settings", "muted", false))
 		var saved := str(cfg.get_value("settings", "mode", mode))
 		if MODES.has(saved):

@@ -19,6 +19,7 @@ func _initialize() -> void:
 	await process_frame
 	await _test_helper()
 	await _test_hud()
+	await _test_result_then_over_restores_panel()
 	await _test_shop()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -124,6 +125,46 @@ func _test_hud() -> void:
 	await _double_tap_in_one_frame(hud._mute.get_global_rect().get_center())
 	var mutes: int = counts.get("mute_pressed", 0)
 	_check(mutes == 3, "two taps on SOUND in one frame press it twice (got %d)" % mutes)
+	hud.queue_free()
+	await process_frame
+
+
+## The INTRUSO result reuses the game over panel: another mode's game over
+## must look as before (red reason, no IQ bar, CONTINUE offered). RETRY on the
+## result acts on release, so the touch does not answer the first train.
+func _test_result_then_over_restores_panel() -> void:
+	var hud: Hud = load("res://scripts/hud.gd").new()
+	root.add_child(hud)
+	await process_frame
+	hud.set_mode("intruso", {}, 0)
+	hud.show_result(118, 0, true, 19, "", true)
+	await process_frame
+	_check(hud._iq_bar.visible and hud._disclaimer.visible, "result: IQ bar and disclaimer")
+	_check(not hud._continue.visible and not hud._tap_hint.visible, "result: no CONTINUE, no tap hint")
+	_check(hud._final.text == "118", "result: the IQ")
+	var retries := [0]
+	hud.retry_pressed.connect(func() -> void: retries[0] += 1)
+	var at := hud._retry.get_global_rect().get_center()
+	var down := InputEventScreenTouch.new()
+	down.position = at
+	down.pressed = true
+	Input.parse_input_event(down)
+	await process_frame
+	await process_frame
+	_check(retries[0] == 0, "RETRY does nothing on the press alone")
+	var up := InputEventScreenTouch.new()
+	up.position = at
+	up.pressed = false
+	Input.parse_input_event(up)
+	await process_frame
+	await process_frame
+	_check(retries[0] == 1, "RETRY on release, once (got %d)" % retries[0])
+	hud.set_mode("zigzag", {}, 0)
+	hud.show_over(5, 3, true, "late", "x", [], "video", 0, true)
+	await process_frame
+	_check(hud._reason.label_settings.font_color == Hud.HOT, "game over: the reason is red again")
+	_check(not hud._iq_bar.visible and not hud._disclaimer.visible, "game over: no IQ bar, no disclaimer")
+	_check(hud._continue.visible and hud._tap_hint.visible, "game over: CONTINUE and the tap hint are back")
 	hud.queue_free()
 	await process_frame
 

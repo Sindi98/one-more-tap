@@ -230,3 +230,9 @@ RESULT_MISSED,IT WENT BY,È PASSATO,SE TE PASÓ,PASSOU,VERPASST,IL EST PASSÉ
 STATS_INTRUSO,%d right out of %d,%d giuste su %d,%d aciertos de %d,%d certas de %d,%d von %d richtig,%d bonnes réponses sur %d
 IQ_TITLE,YOUR IQ,IL TUO QI,TU CI,SEU QI,DEIN IQ,TON QI
 IQ_DISCLAIMER,"A game estimate, not a clinical test","Stima di gioco, non è un test clinico","Estimación de juego, no un test clínico","Estimativa de jogo, não um teste clínico","Schätzung im Spiel, kein klinischer Test","Estimation de jeu, pas un test clinique"
+BEST_IQ,BEST IQ %d,RECORD QI %d,MEJOR CI %d,RECORDE QI %d,BESTER IQ %d,MEILLEUR QI %d
+FIRST_IQ,Find out your IQ,Scopri il tuo QI,Descubre tu CI,Descubra seu QI,Finde deinen IQ heraus,Découvre ton QI
+BAND_BELOW,BELOW AVERAGE,SOTTO LA MEDIA,BAJO LA MEDIA,ABAIXO DA MÉDIA,UNTER DEM SCHNITT,SOUS LA MOYENNE
+BAND_AVERAGE,AVERAGE,NELLA MEDIA,EN LA MEDIA,NA MÉDIA,IM SCHNITT,DANS LA MOYENNE
+BAND_ABOVE,ABOVE AVERAGE,SOPRA LA MEDIA,SOBRE LA MEDIA,ACIMA DA MÉDIA,ÜBER DEM SCHNITT,AU-DESSUS DE LA MOYENNE
+BAND_HIGH,VERY HIGH,MOLTO ALTO,MUY ALTO,MUITO ALTO,SEHR HOCH,TRÈS ÉLEVÉ

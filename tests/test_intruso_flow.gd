@@ -18,7 +18,10 @@ var _had_save := false
 func _initialize() -> void:
 	await process_frame
 	_put_save_aside()
+	await _test_fresh_install()
 	await _test_plays_to_the_end()
+	await _test_result_is_not_thrown_away()
+	await _test_record_and_clamp()
 	_restore_save()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -96,4 +99,60 @@ func _test_plays_to_the_end() -> void:
 	_check((game.run as Intruso).correct == 24, "the oracle got all 24")
 	_check(max_shake[0] == 0.0, "no fall and no shake: the end of a test is not a death")
 	_check(game.hud._score.text == "24/24", "the last train was 24/24")
+	await _drop(game)
+
+
+## A first launch straight into INTRUSO: no save yet, the mode remembered.
+func _test_fresh_install() -> void:
+	_check(not FileAccess.file_exists(SAVE), "no save to start with")
+	var game = await _game()
+	game._on_mode_pressed("intruso")  # saves the mode
+	await _drop(game)
+	game = await _game()
+	_check(game.state == game.State.READY and game.mode == "intruso", "reopens on INTRUSO")
+	_check(game.hud._start_best.text == tr("FIRST_IQ"), "invites to find out the IQ (got %s)" % game.hud._start_best.text)
+	await _drop(game)
+
+
+## The tap that answered train 24, and any tap after it, must not throw the
+## result away and start another test.
+func _test_result_is_not_thrown_away() -> void:
+	var game = await _game()
+	if game.mode != "intruso":
+		game._on_mode_pressed("intruso")
+	game._press()
+	var test = game.run
+	var lives: int = game.lives.count
+	_run(game, _oracle, func() -> bool: return game.state == game.State.DYING)
+	var frames := 0
+	while frames < 60 * 4:  # the end pause and 3 s of the result, tapping every frame
+		game._press()
+		game._process(DT)
+		frames += 1
+	_check(game.state == game.State.OVER and game.run == test, "taps on the result do not start a new test")
+	_check(game.lives.count == lives, "and spend no life")
+	_check(game.hud._final.text == "145", "the IQ is on screen (got %s)" % game.hud._final.text)
+	_check(game.hud._iq_bar.visible and game.hud._disclaimer.visible, "the IQ bar and the disclaimer show")
+	_check(not game.hud._continue.visible and not game.hud._tap_hint.visible, "no CONTINUE, no 'or tap the screen'")
+	_check(game.hud._reason.text == tr("IQ_TITLE"), "the title is the IQ, not a reason for a fall")
+	game._state_time = 0.5
+	game._on_retry_pressed()
+	_check(game.state == game.State.OVER, "RETRY waits a moment")
+	game._state_time = 1.1
+	game._on_retry_pressed()
+	_check(game.state == game.State.PLAYING and game.run != test, "then starts a new test")
+	await _drop(game)
+
+
+func _test_record_and_clamp() -> void:
+	var game = await _game()
+	_check(game.best["intruso"] == 145, "the best IQ is kept (got %d)" % game.best["intruso"])
+	await _drop(game)
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE)
+	_check(int(cfg.get_value("score", "best_intruso", 0)) == 145, "saved as best_intruso")
+	cfg.set_value("score", "best_intruso", 400)
+	cfg.save(SAVE)
+	game = await _game()
+	_check(game.best["intruso"] == 0, "an IQ out of 70-145 in the save is dropped")
 	await _drop(game)
