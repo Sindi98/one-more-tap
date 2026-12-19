@@ -6,6 +6,8 @@ extends SceneTree
 
 const IntrusoScript := preload("res://scripts/intruso.gd")
 const G := preload("res://scripts/intruso_grammar.gd")
+const DT := 1.0 / 120.0
+const MAX_TIME := 600.0  ## game seconds: a test that has not ended by then is stuck
 
 var _fails := 0
 
@@ -16,6 +18,15 @@ func _init() -> void:
 	_test_difficulty_never_drops()
 	_test_time_to_read()
 	_test_card_is_not_a_test_train()
+	_test_oracle_gets_145()
+	_test_never_tap()
+	_test_random_is_below_average()
+	_test_each_result()
+	_test_one_answer_per_train()
+	_test_never_revives()
+	_test_iq_curve()
+	_test_bands()
+	_test_one_more_right_never_lowers()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -109,3 +120,199 @@ func _test_card_is_not_a_test_train() -> void:
 		_check(_same_train(r.card, IntrusoScript.new(720.0, s).card), "the same card for the same seed")
 		for t in r.trains:
 			_check(not _same_train(r.card, t), "seed %d: the card is none of the 24 trains" % s)
+
+
+# --- playing -----------------------------------------------------------------
+
+
+## Plays a whole test with `bot`, called every frame before the update.
+func _play(r, bot: Callable) -> void:
+	r.start()
+	var t := 0.0
+	while r.phase != IntrusoScript.Phase.DONE and t < MAX_TIME:
+		bot.call(r)
+		r.update(DT)
+		t += DT
+
+
+func _arriving(r) -> bool:
+	return r.phase == IntrusoScript.Phase.ARRIVE
+
+
+func _oracle(r) -> void:
+	if _arriving(r) and r.train().intruder >= 0 and r.in_ring() == r.train().intruder:
+		r.tap()
+
+
+## Taps when wagon intruder + `shift` is in the ring (trains with an intruder).
+func _shifted(shift: int) -> Callable:
+	return func(r) -> void:
+		var k: int = r.train().intruder
+		if _arriving(r) and k >= 0 and r.in_ring() == k + shift:
+			r.tap()
+
+
+func _one_late(r) -> void:
+	var t = r.train()
+	var k: int = t.intruder
+	var past: float = IntrusoScript.PITCH / 2.0 + IntrusoScript.GRACE * t.speed
+	if _arriving(r) and k >= 0 and r.in_ring() == k + 1 and r.offset(k) > past:
+		r.tap()
+
+
+func _first_wagon(r) -> void:
+	if _arriving(r) and r.in_ring() == 0:
+		r.tap()
+
+
+func _results(r) -> Array:
+	var out := []
+	for t in r.trains:
+		out.append(t.result)
+	return out
+
+
+func _test_oracle_gets_145() -> void:
+	for s in range(1, 21):
+		var r = IntrusoScript.new(720.0, s)
+		var ends := []
+		var deaths := []
+		r.finished.connect(func(iq: int) -> void: ends.append(iq))
+		r.died.connect(func(why: String) -> void: deaths.append(why))
+		_play(r, _oracle)
+		_check(r.phase == IntrusoScript.Phase.DONE, "seed %d: the test ends" % s)
+		_check(r.correct == 24 and r.iq == 145, "seed %d: oracle 24/24, IQ 145 (got %d, %d)" % [s, r.correct, r.iq])
+		_check(ends == [145], "finished once, with the IQ")
+		_check(deaths.is_empty() and not r.alive and r.reason == "done", "no death: the test is done")
+		_check(r.score == 24, "every train judged")
+
+
+func _test_never_tap() -> void:
+	for s in range(1, 21):
+		var r = IntrusoScript.new(720.0, s)
+		_play(r, func(_r) -> void: pass)
+		var results := _results(r)
+		_check(results.all(func(x): return x == "pass" or x == "missed"), "never tapping: pass or missed")
+		_check(r.correct == 4 and r.iq == 70, "never tapping: 4 right, IQ 70 (got %d, %d)" % [r.correct, r.iq])
+
+
+func _test_random_is_below_average() -> void:
+	var total := 0
+	for s in range(1, 51):
+		var r = IntrusoScript.new(720.0, s)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = s
+		_play(r, func(x) -> void:
+			if _arriving(x) and rng.randf() < 0.02:
+				x.tap()
+		)
+		total += r.iq
+	var mean := total / 50.0
+	_check(mean < 85.0, "tapping at random stays below 85 (mean %.1f)" % mean)
+
+
+func _test_each_result() -> void:
+	var seen := {}
+	var bots := {
+		"hit": _oracle,
+		"early": _shifted(-1),
+		"wrong": _shifted(-2),
+		"late": _one_late,
+		"false_alarm": _first_wagon,
+		"missed": func(_r) -> void: pass,
+		"pass": func(_r) -> void: pass,
+	}
+	for want in bots:
+		var r = IntrusoScript.new(720.0, 5)
+		_play(r, bots[want])
+		for x in _results(r):
+			seen[x] = true
+		_check(want in _results(r), "a bot gets '%s'" % want)
+	_check(seen.size() == 7, "all seven results happen")
+	# a tap on the next wagon, right after the intruder left the ring, still takes it
+	# (only where a wagon follows the intruder: when it is the last one there is none to tap)
+	var grace = IntrusoScript.new(720.0, 5)
+	_play(grace, _shifted(1))
+	var want := 0
+	var hits := 0
+	for t in grace.trains:
+		if t.intruder >= 0 and t.intruder < t.wagons.size() - 1:
+			want += 1
+			hits += 1 if t.result == "hit" else 0
+	_check(want > 10 and hits == want, "within the tolerance a late tap is right (%d of %d)" % [hits, want])
+
+
+func _test_one_answer_per_train() -> void:
+	var r = IntrusoScript.new(720.0, 9)
+	_check(r.tap().is_empty(), "no answer before the start")
+	var judged := []
+	r.judged.connect(func(i: int, res: String, right: bool) -> void: judged.append([i, res, right]))
+	r.start()
+	var guard := 0
+	while r.in_ring() != r.train().intruder and guard < 10000:
+		r.update(DT)
+		guard += 1
+	var first: Dictionary = r.tap()
+	var second: Dictionary = r.tap()  # a second finger, same frame
+	_check(first.get("result") == "hit" and second.is_empty(), "two taps, one answer")
+	_check(judged == [[0, "hit", true]], "judged once")
+	_check(r.phase == IntrusoScript.Phase.FEEDBACK and r.tap().is_empty(), "no answer while the ghost shows")
+	var travel: float = r.travel
+	r.update(0.2)
+	_check(r.travel == travel, "the train stands still during the feedback")
+	while r.phase != IntrusoScript.Phase.GAP and guard < 20000:
+		r.update(DT)
+		guard += 1
+	_check(r.tap().is_empty() and r.current == 0, "no answer in the gap before the next train")
+
+
+func _test_never_revives() -> void:
+	var r = IntrusoScript.new(720.0, 3)
+	_check(not r.can_revive() and not r.revive(), "no continue before the test")
+	r.start()
+	for i in 600:
+		r.update(DT)
+	_check(not r.can_revive() and not r.revive(), "no continue during it")
+	_play(r, _oracle)
+	_check(not r.can_revive() and not r.revive(), "no continue after it")
+
+
+func _test_iq_curve() -> void:
+	_check(IntrusoScript.iq_for(0.0) == 70 and IntrusoScript.iq_for(0.25) == 70, "70 up to 0.25")
+	_check(IntrusoScript.iq_for(0.55) == 100, "100 at 0.55")
+	_check(IntrusoScript.iq_for(0.80) == 120, "120 at 0.80")
+	_check(IntrusoScript.iq_for(1.0) == 145, "145 at 1.0")
+	var last := 0
+	for i in 101:
+		var iq: int = IntrusoScript.iq_for(i / 100.0)
+		_check(iq >= last and iq >= 70 and iq <= 145, "monotonic and within 70-145 at %d%%" % i)
+		last = iq
+
+
+func _test_bands() -> void:
+	var want := {84: "below", 85: "average", 114: "average", 115: "above", 129: "above", 130: "high", 70: "below", 145: "high"}
+	for v in want:
+		_check(IntrusoScript.band_for(v) == want[v], "band of %d" % v)
+
+
+func _test_one_more_right_never_lowers() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	for case in 500:
+		var right := []
+		for i in 24:
+			right.append(rng.randi() % 2 == 0)
+		var before: int = IntrusoScript.iq_for(_raw(right))
+		for i in 24:
+			if not right[i]:
+				var more := right.duplicate()
+				more[i] = true
+				_check(IntrusoScript.iq_for(_raw(more)) >= before, "one more right answer never lowers the IQ")
+
+
+func _raw(right: Array) -> float:
+	var points := 0
+	for i in 24:
+		if right[i]:
+			points += IntrusoScript.WEIGHTS[_block(i)]
+	return points / 60.0

@@ -8,8 +8,9 @@ const DailyScript := preload("res://scripts/daily.gd")
 const TrackScript := preload("res://scripts/track.gd")
 const TowerScript := preload("res://scripts/tower.gd")
 const RunnerScript := preload("res://scripts/runner.gd")
+const IntrusoScript := preload("res://scripts/intruso.gd")
 
-const MODES := ["zigzag", "tower", "runner"]
+const MODES := ["zigzag", "tower", "runner", "intruso"]
 const DINO_POINTS := 2400.0  ## how far down the DINO road the daily test walks
 
 var _fails := 0
@@ -22,6 +23,8 @@ func _init() -> void:
 	_test_same_tower_and_dino()
 	_test_best_of_the_day()
 	_test_save_roundtrip()
+	_test_same_intruso_test_today()
+	_test_first_attempt_only()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -164,3 +167,51 @@ func _test_save_roundtrip() -> void:
 	var fresh = DailyScript.new()
 	fresh.load_from(ConfigFile.new(), MODES)
 	_check(fresh.day == -1 and fresh.best.is_empty(), "nothing saved yet")
+
+
+## INTRUSO: the same 24 trains for everyone today, others tomorrow.
+func _test_same_intruso_test_today() -> void:
+	var day: int = DailyScript.FIRST_DAY + 5
+	var a = IntrusoScript.new(720.0, DailyScript.seed_for("intruso", day))
+	var b = IntrusoScript.new(390.0, DailyScript.seed_for("intruso", day))
+	var c = IntrusoScript.new(720.0, DailyScript.seed_for("intruso", day + 1))
+	var same := true
+	var differ := false
+	for i in 24:
+		same = same and a.trains[i].intruder == b.trains[i].intruder
+		differ = differ or a.trains[i].intruder != c.trains[i].intruder
+		for w in a.trains[i].wagons.size():
+			same = same and a.trains[i].wagons[w].equals(b.trains[i].wagons[w])
+	_check(same, "INTRUSO: the same 24 trains on every phone today")
+	_check(differ, "INTRUSO: another day, another test")
+
+
+## INTRUSO counts only the first attempt of the day: the answers show after
+## each mistake, so a retry would know them.
+func _test_first_attempt_only() -> void:
+	var d = DailyScript.new()
+	d.visit(20900)
+	_check(d.start_attempt("intruso", 20900), "first attempt of the day")
+	_check(not d.start_attempt("intruso", 20900), "a second one is practice")
+	_check(not d.start_attempt("intruso", 20899), "a test started yesterday is no attempt today")
+	_check(d.record_first("intruso", 20900, 118), "the first IQ is today's")
+	_check(not d.record_first("intruso", 20900, 130), "a better retry does not replace it")
+	_check(d.best_of("intruso") == 118, "today's IQ")
+	var cfg := ConfigFile.new()
+	d.save_to(cfg)
+	var e = DailyScript.new()
+	e.load_from(cfg, ["intruso"])
+	_check(e.attempted_today("intruso") and e.best_of("intruso") == 118, "attempt and IQ survive a restart")
+	var f = DailyScript.new()
+	f.visit(20900)
+	f.start_attempt("intruso", 20900)  # the app closed in the middle of the test: no IQ
+	var cfg2 := ConfigFile.new()
+	f.save_to(cfg2)
+	var g = DailyScript.new()
+	g.load_from(cfg2, ["intruso"])
+	_check(g.attempted_today("intruso") and g.best_of("intruso") == 0, "an attempt with no IQ survives too")
+	g.visit(20901)
+	_check(not g.attempted_today("intruso"), "a new day frees it")
+	g.visit(20900)
+	_check(g.attempted_today("intruso"), "the date moved back does not free it again")
+	_check(d.record("zigzag", 20900, 10) and d.record("zigzag", 20900, 12), "other modes: the best of the day, as before")
