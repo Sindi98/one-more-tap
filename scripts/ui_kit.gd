@@ -100,6 +100,24 @@ static func shade(p: Control) -> void:
 	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+## Makes `b` act on press (pickers and toggles: nothing goes on top of them)
+## and call `action` once per tap. On a phone Godot hands a touch to a button
+## twice: as the touch and as the left click it emulates from it (which also
+## marks the button hovered). Each one presses a button that acts on press,
+## so a toggle like SOUND switched on and straight back off. The emulated
+## click is dropped before the button sees it (gui_input comes first): the
+## touch presses it, a real mouse click still does, and two quick taps that
+## arrive in the same frame stay two.
+static func on_press(b: BaseButton, action: Callable) -> void:
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	b.gui_input.connect(
+		func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
+				b.accept_event()
+	)
+	b.pressed.connect(action)
+
+
 static func style_button(b: Button, font: Font, font_size: int, accent: Color) -> void:
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(SHADE, 0.7)

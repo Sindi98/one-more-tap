@@ -188,8 +188,13 @@ func _is_server() -> bool:
 	return _server
 
 
+## At once, like every MultiplayerPeer: the close goes out and the old socket
+## is let go, which drops the connection. Kept, a closing WebSocket finishes
+## only while it is polled, and nothing polls a closed peer: the relay would
+## wait about 30 seconds before letting a host's guests go.
 func _close() -> void:
 	_ws.close()
+	_ws = WebSocketPeer.new()
 	_status = MultiplayerPeer.CONNECTION_DISCONNECTED
 	_inbox.clear()
 	_guests.clear()
@@ -262,7 +267,10 @@ func _on_message(text: String) -> void:
 					_guests.append(id)
 					peer_connected.emit(id)
 			elif id in _guests:
+				# What it sent just before leaving goes with it: the multiplayer
+				# API would read it from a peer it no longer knows, and log an error.
 				_guests.erase(id)
+				_inbox = _inbox.filter(func(p: Dictionary) -> bool: return p["peer"] != id)
 				peer_disconnected.emit(id)
 		"error":
 			reason = str(msg.get("reason", "bad"))
