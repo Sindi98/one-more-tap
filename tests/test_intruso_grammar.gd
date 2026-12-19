@@ -11,6 +11,26 @@ const C := G.Shape.CIRCLE
 const S := G.Shape.SQUARE
 const T := G.Shape.TRIANGLE
 const H := G.Shape.HEXAGON
+const F := G.Family
+## Every (family, block) the 24-train blueprint uses (see Intruso.BLUEPRINT).
+const PAIRS := [
+	[F.CONSTANT, 0],
+	[F.ALTERNATE, 0],
+	[F.CYCLE3, 0],
+	[F.CYCLE3, 1],
+	[F.CYCLE4, 1],
+	[F.COUNT, 1],
+	[F.ROTATE, 1],
+	[F.ROTATE_DUAL, 2],
+	[F.DOUBLE_UP, 2],
+	[F.MIRROR, 2],
+	[F.ROTATE_DUAL, 3],
+	[F.DOUBLE_UP, 3],
+	[F.MIRROR, 3],
+	[F.DUAL, 3],
+]
+const LENGTHS := [[9, 9], [12, 13], [16, 17], [16, 17]]  ## per block, as Intruso.LENGTHS
+const AHEAD := 6  ## wagons seen above the ring (Intruso: floor(FOG / PITCH) = 300 / 50)
 
 var _fails := 0
 
@@ -19,6 +39,10 @@ func _init() -> void:
 	_test_wagons()
 	_test_readings()
 	_test_is_fair()
+	_test_generated_trains_are_fair()
+	_test_same_seed_same_train()
+	_test_positions_spread()
+	_test_card()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -111,3 +135,70 @@ func _test_is_fair() -> void:
 	var two := _t([T, T, T, T, S, T, T, T, T], 4, 1)
 	two.wagons[4] = G.Wagon.new(S, 0, 2, true)
 	_check(not G.is_fair(two, 5), "an intruder off in two attributes is rejected")
+
+
+
+## Many seeds for the first family, fewer for the rest: the runner allows
+## 300 s per file, and the fairness check is brute force.
+func _test_generated_trains_are_fair() -> void:
+	var bad := 0
+	for pair in PAIRS:
+		var f: int = pair[0]
+		var block: int = pair[1]
+		var seeds := 2000 if pair == PAIRS[0] else 200
+		for s in seeds:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = s + 1
+			var n: int = LENGTHS[block][s % 2]
+			for intruder in [true, false]:
+				var t: G.Train = G.make_train(rng, f, block, n, intruder, AHEAD)
+				var ok := G.is_fair(t, AHEAD) and t.wagons.size() == n and t.family == f
+				ok = ok and t.block == block and (t.intruder >= 0) == intruder
+				if intruder:
+					var d: Array = (t.wagons[t.intruder] as G.Wagon).diff(t.expected)
+					ok = ok and d.size() == 1 and d[0] == t.attr
+				if not ok:
+					bad += 1
+					if bad <= 5:
+						print("  unfair: family %d block %d seed %d intruder %s" % [f, block, s + 1, intruder])
+	_check(bad == 0, "every generated train is fair, of the right length, one attribute off (%d bad)" % bad)
+
+
+func _test_same_seed_same_train() -> void:
+	for pair in PAIRS:
+		var a := RandomNumberGenerator.new()
+		var b := RandomNumberGenerator.new()
+		a.seed = 77
+		b.seed = 77
+		var block: int = pair[1]
+		var x: G.Train = G.make_train(a, pair[0], block, LENGTHS[block][1], true, AHEAD)
+		var y: G.Train = G.make_train(b, pair[0], block, LENGTHS[block][1], true, AHEAD)
+		var same := x.intruder == y.intruder and x.attr == y.attr and x.wagons.size() == y.wagons.size()
+		for i in mini(x.wagons.size(), y.wagons.size()):
+			same = same and (x.wagons[i] as G.Wagon).equals(y.wagons[i])
+		_check(same, "same seed, same train (family %d)" % pair[0])
+
+
+## The intruder must not be guessable from its position.
+func _test_positions_spread() -> void:
+	for pair in PAIRS:
+		var block: int = pair[1]
+		for n in LENGTHS[block]:
+			var seen := {}
+			for s in 300:
+				var rng := RandomNumberGenerator.new()
+				rng.seed = 1000 + s
+				seen[G.make_train(rng, pair[0], block, n, true, AHEAD).intruder] = true
+			_check(seen.size() >= 6, "family %d, %d wagons: %d intruder positions" % [pair[0], n, seen.size()])
+
+
+func _test_card() -> void:
+	for s in range(1, 301):
+		var c: G.Train = G.make_card(s)
+		var ok := c.wagons.size() <= 9 and c.intruder >= 0 and c.period <= 3 and G.is_fair(c, 9)
+		_check(ok, "card %d: at most 9 wagons, an intruder, period at most 3, fair" % s)
+		var again: G.Train = G.make_card(s)
+		var same := again.intruder == c.intruder and again.wagons.size() == c.wagons.size()
+		for i in mini(c.wagons.size(), again.wagons.size()):
+			same = same and (c.wagons[i] as G.Wagon).equals(again.wagons[i])
+		_check(same, "card %d: same seed, same card" % s)
