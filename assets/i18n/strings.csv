@@ -219,3 +219,14 @@ DAILY_FIRST,Set today's score to beat,Fai il punteggio da battere oggi,Marca el 
 DAILY_NEW_RECORD,NEW BEST TODAY,NUOVO RECORD DI OGGI,NUEVO RÉCORD DE HOY,NOVO RECORDE DE HOJE,NEUER TAGESREKORD,NOUVEAU RECORD DU JOUR
 DAILY_CARD,DAILY #%d · %s,SFIDA #%d · %s,RETO #%d · %s,DESAFIO #%d · %s,TAG #%d · %s,DÉFI #%d · %s
 DAILY_SHARE_TEXT,Daily challenge #%d on One More Tap: I scored %d in %s. Can you beat me? %s,Sfida del giorno #%d su One More Tap: ho fatto %d a %s. Riesci a battermi? %s,Reto del día #%d en One More Tap: hice %d puntos en %s. ¿Me puedes ganar? %s,Desafio do dia #%d no One More Tap: fiz %d pontos em %s. Consegue me vencer? %s,Tages-Challenge #%d in One More Tap: %d Punkte in %s. Schlägst du mich? %s,Défi du jour #%d sur One More Tap : j'ai fait %d points en %s. Tu peux me battre ? %s
+MODE_INTRUSO,ODD ONE,INTRUSO,INTRUSO,INTRUSO,ANDERS,INTRUS
+RULES_INTRUSO_1,Find the shape that breaks the pattern.,Trova la forma che rompe lo schema.,Encuentra la forma que rompe el patrón.,Ache a forma que quebra o padrão.,"Finde die Form, die das Muster bricht.",Trouve la forme qui casse le motif.
+RULES_INTRUSO_2,Tap it as it passes through the ring.,Toccala quando passa nell'anello.,Tócala cuando pase por el anillo.,Toque nela quando passar no anel.,"Tippe, wenn sie durch den Ring fährt.",Touche-la quand elle passe dans l'anneau.
+RULES_INTRUSO_3,No odd one? Don't tap.,Nessun intruso? Non toccare.,¿Ningún intruso? No toques.,Nenhum intruso? Não toque.,Nichts anders? Nicht tippen.,Pas d'intrus ? Ne touche pas.
+RIGHT,RIGHT,GIUSTO,BIEN,CERTO,RICHTIG,JUSTE
+RESULT_WRONG,NOT THIS ONE,NON ERA QUESTO,NO ERA ESTE,NÃO ERA ESTE,NICHT DIESER,PAS CELUI-CI
+RESULT_NO_INTRUDER,NO ODD ONE,NESSUN INTRUSO,NINGÚN INTRUSO,NENHUM INTRUSO,ALLES PASST,AUCUN INTRUS
+RESULT_MISSED,IT WENT BY,È PASSATO,SE TE PASÓ,PASSOU,VERPASST,IL EST PASSÉ
+STATS_INTRUSO,%d right out of %d,%d giuste su %d,%d aciertos de %d,%d certas de %d,%d von %d richtig,%d bonnes réponses sur %d
+IQ_TITLE,YOUR IQ,IL TUO QI,TU CI,SEU QI,DEIN IQ,TON QI
+IQ_DISCLAIMER,"A game estimate, not a clinical test","Stima di gioco, non è un test clinico","Estimación de juego, no un test clínico","Estimativa de jogo, não um teste clínico","Schätzung im Spiel, kein klinischer Test","Estimation de jeu, pas un test clinique"

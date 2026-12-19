@@ -111,6 +111,15 @@ func _test_hud() -> void:
 	await _touch(hud._mode_buttons["tower"].get_global_rect().get_center())
 	var modes: int = counts.get("mode_pressed", 0)
 	_check(modes == 1, "a mode once per touch (got %d)" % modes)
+	# Four modes in one row, all on a 720 wide screen.
+	_check(hud._mode_buttons.size() == 4, "four modes in the picker")
+	for m in hud._mode_buttons:
+		var r: Rect2 = hud._mode_buttons[m].get_global_rect()
+		_check(r.position.x >= 0.0 and r.end.x <= 720.0, "%s inside the screen (%s)" % [m, r])
+	var picked := []
+	hud.mode_pressed.connect(func(m: String) -> void: picked.append(m))
+	await _touch(hud._mode_buttons["intruso"].get_global_rect().get_center())
+	_check(picked == ["intruso"], "INTRUSO once per touch (got %s)" % [picked])
 	# Two quick taps on SOUND: off and back on, even in the same frame.
 	await _double_tap_in_one_frame(hud._mute.get_global_rect().get_center())
 	var mutes: int = counts.get("mute_pressed", 0)

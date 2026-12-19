@@ -27,16 +27,21 @@ const SHADE := UiKit.SHADE
 const BUTTON_W := 380.0
 const BUTTON_PAIR_W := 310.0  ## CONTINUE and RETRY side by side
 const MODE_BUTTON_W := 206.0
+const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
+const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
 
 ## Game modes, in the order of the picker, with their translation keys. Every
 ## text on screen is a key of assets/i18n/strings.csv, shown in the device's
-## language (Italian or English).
-const MODE_NAMES := {"zigzag": "MODE_ZIGZAG", "tower": "MODE_TOWER", "runner": "MODE_RUNNER"}
+## language.
+const MODE_NAMES := {
+	"zigzag": "MODE_ZIGZAG", "tower": "MODE_TOWER", "runner": "MODE_RUNNER", "intruso": "MODE_INTRUSO"
+}
 const RULES := {
 	"zigzag": ["RULES_ZIGZAG_1", "RULES_ZIGZAG_2", "RULES_ZIGZAG_3"],
 	"tower": ["RULES_TOWER_1", "RULES_TOWER_2", "RULES_TOWER_3"],
 	"runner": ["RULES_RUNNER_1", "RULES_RUNNER_2", "RULES_RUNNER_3"],
+	"intruso": ["RULES_INTRUSO_1", "RULES_INTRUSO_2", "RULES_INTRUSO_3"],
 }
 const REASONS := {
 	"zigzag":
@@ -55,6 +60,8 @@ const REASONS := {
 		"late": ["REASON_LATE", "REASON_RUNNER_LATE"],
 		"high": ["REASON_HIGH", "REASON_RUNNER_HIGH"],
 	},
+	# A test does not end in a fall: its result has a screen of its own.
+	"intruso": {"late": ["IQ_TITLE", "IQ_DISCLAIMER"]},
 }
 
 var shop_panel: ShopPanel  ## Main listens to it and fills it
@@ -288,6 +295,11 @@ func set_score(score: int, pop := false) -> void:
 		pt.from(Vector2(1.16, 1.16)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
+## INTRUSO: the train coming, "7/24", in place of the score.
+func set_progress(done: int, total: int) -> void:
+	_score.text = "%d/%d" % [mini(done + 1, total), total]
+
+
 func set_best(best: int) -> void:
 	_best.text = "%s %d" % [tr(_best_key()), best] if best > 0 else ""
 
@@ -474,7 +486,7 @@ func _build_start() -> void:
 	for mode in MODE_NAMES:
 		var b := Button.new()
 		b.text = tr(MODE_NAMES[mode])
-		b.custom_minimum_size = Vector2(MODE_BUTTON_W, 84)
+		b.custom_minimum_size = Vector2(PICKER_BUTTON_W, 84)
 		b.focus_mode = Control.FOCUS_NONE
 		UiKit.on_press(b, func() -> void: mode_pressed.emit(mode))
 		_modes.add_child(b)
@@ -733,7 +745,7 @@ func _style_mode_buttons() -> void:
 		b.text = tr(MODE_NAMES[mode])
 		if _mode_locks.has(mode):
 			b.text += " " + _mode_locks[mode]
-	UiKit.style_picker(_mode_buttons, _mode, _display, 30, _neon)
+	UiKit.style_picker(_mode_buttons, _mode, _display, PICKER_FONT, _neon)
 
 
 ## DAILY is outlined; while it is on it is filled and shows today's number.

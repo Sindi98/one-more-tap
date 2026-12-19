@@ -18,11 +18,23 @@ const MODES := {
 	"zigzag": {"theme_every": 12, "continue_min": 5, "music": "neon"},
 	"tower": {"theme_every": 12, "continue_min": 5, "music": "neon"},
 	"runner": {"theme_every": 100, "continue_min": 150, "music": "retro"},
+	# A test, not a run: 24 trains, mistakes counted, an IQ at the end. The
+	# colour changes every few trains, never on right or wrong answers.
+	"intruso": {"theme_every": 4, "continue_min": 9999, "music": "neon", "test": true},
+}
+## What a wrong answer in INTRUSO is called, briefly, where it happened.
+const RESULT_WORDS := {
+	"early": "REASON_EARLY",
+	"late": "REASON_LATE",
+	"wrong": "RESULT_WRONG",
+	"false_alarm": "RESULT_NO_INTRUDER",
+	"missed": "RESULT_MISSED",
 }
 const LOCKED_MODE := "runner"  ## DINO opens after days in a row (see Streak)
 const PLAYFIELD_WIDTH := 720.0
 const SHOP_CAMERA_SHIFT := 0.2  ## shop open: the game behind slides down, below the cards
 const DEATH_PAUSE := 0.6  ## seconds of slow fall before the game over panel
+const TEST_END_PAUSE := 0.8  ## INTRUSO: a beat after the last train, before the IQ
 const RESTART_LOCK := 0.35  ## ignore taps right after game over (no accidental restarts)
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
@@ -31,7 +43,7 @@ const SAVE_PATH := "user://save.cfg"
 var mode := "zigzag"
 var run: RunRules
 var state := State.READY
-var best := {"zigzag": 0, "tower": 0, "runner": 0}
+var best := {"zigzag": 0, "tower": 0, "runner": 0, "intruso": 0}  ## INTRUSO: the best IQ
 var muted := false
 var lives := Lives.new()
 var lives_on := false  ## only where ads run: the lost lives come back with a video
@@ -52,7 +64,7 @@ var _sharing := false  ## the picture of the run is being drawn
 var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a random track
 
 @onready var camera: Camera2D = $Camera2D
-@onready var views := {"zigzag": $World, "tower": $Tower, "runner": $Runner}
+@onready var views := {"zigzag": $World, "tower": $Tower, "runner": $Runner, "intruso": $Intruso}
 @onready var fx: Fx = $Fx
 @onready var sfx: Sfx = $Sfx
 @onready var music: Music = $Music
@@ -119,7 +131,7 @@ func _process(delta: float) -> void:
 		State.PLAYING:
 			run.update(delta)
 		State.DYING:
-			if _state_time >= DEATH_PAUSE:
+			if _state_time >= (TEST_END_PAUSE if _is_test() else DEATH_PAUSE):
 				_show_over()
 		State.NO_LIVES:
 			lives.update(_now())
@@ -163,6 +175,8 @@ func _process(delta: float) -> void:
 	_hue = _lerp_hue(_hue, theme, minf(1.0, delta * 3.0))
 	view.hue = _hue
 	view.ball_look = _look("ball")
+	if view is IntrusoView:
+		(view as IntrusoView).paused = state == State.PAUSED  # no studying the train in a pause
 	hud.set_hue(_hue)
 
 	view.view_rect = Rect2(camera.position + shake_offset - size * 0.5, size)
@@ -221,7 +235,7 @@ func _set_mode(m: String) -> void:
 	for k in views:
 		views[k].visible = k == mode
 	hud.set_mode(mode, _mode_locks(), _daily_number())
-	hud.set_best(_shown_best())
+	hud.set_best(0 if _is_test() else _shown_best())
 	_new_run()
 	_set_state(State.READY)
 	hud.show_start(_shown_best())
@@ -241,6 +255,11 @@ func _new_run() -> void:
 			runner.jumped.connect(_on_runner_jumped)
 			runner.milestone.connect(_on_milestone)
 			run = runner
+		"intruso":
+			var test := Intruso.new(PLAYFIELD_WIDTH, run_seed)
+			test.judged.connect(_on_judged)
+			test.finished.connect(_on_finished)
+			run = test
 		_:
 			var track := Track.new(PLAYFIELD_WIDTH, size.y, run_seed)
 			track.turned.connect(_on_turned)
@@ -251,6 +270,8 @@ func _new_run() -> void:
 	views[mode].reset(run)
 	_cam = views[mode].camera_target(size, false)
 	hud.set_score(0)
+	if _is_test():
+		hud.set_progress(0, Intruso.TRAINS)
 	hud.hide_combo()
 
 
@@ -298,7 +319,7 @@ func _show_over() -> void:
 		sfx.record()
 	reviews.run_finished()
 	_save()
-	hud.set_best(_shown_best())
+	hud.set_best(0 if _is_test() else _shown_best())
 	ads.run_finished()
 	if ads.show_interstitial_if_due(_show_over_panel):
 		_set_state(State.AD)
@@ -336,6 +357,8 @@ func _ask_review() -> void:
 
 ## One line about the run for the game over panel.
 func _stats() -> String:
+	if run is Intruso:
+		return tr("STATS_INTRUSO") % [(run as Intruso).correct, Intruso.TRAINS]
 	if run is Tower:
 		var t := run as Tower
 		return tr("STATS_TOWER") % [t.cleared, t.perfects, t.best_combo]
@@ -368,7 +391,8 @@ func _set_state(s: State) -> void:
 	# Full music while a run is on, softer around it, none over an ad.
 	match state:
 		State.PLAYING, State.REVIVE:
-			music.set_mood(Music.Mood.RUN)
+			# A test is for thinking: the music stays at the menu's volume.
+			music.set_mood(Music.Mood.MENU if _is_test() else Music.Mood.RUN)
 		State.AD:
 			music.set_mood(Music.Mood.AD)
 		_:
@@ -386,8 +410,35 @@ func _show_lives() -> void:
 
 
 func _on_scored(score: int) -> void:
+	if _is_test():
+		hud.set_progress(score, Intruso.TRAINS)
+		return
 	# DINO counts every step it runs: the score only pops on each hundred.
 	hud.set_score(score, not (run is Runner))
+
+
+## INTRUSO: a train was answered. A mistake is counted, never fatal: a word
+## where it happened and a soft sound, no shake (the next train is coming).
+func _on_judged(_index: int, result: String, right: bool) -> void:
+	var at: Vector2 = views[mode].ball_position()
+	var above := Vector2(0.0, -34.0 * run.unit)
+	if right:
+		var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
+		fx.burst(at, 8, neon, 0.8)
+		fx.float_text(tr("RIGHT"), at + above, neon)
+		sfx.perfect((run as Intruso).streak)
+		_vibrate(10)
+	else:
+		fx.burst(at, 6, ModeView.HOT, 0.6)
+		fx.float_text(tr(RESULT_WORDS.get(result, "RESULT_WRONG")), at + above, ModeView.HOT)
+		sfx.wrong()
+		_vibrate(20)
+
+
+## INTRUSO: the last train was answered. Not a death: no fall, no shake, no
+## death sound, just a beat before the IQ.
+func _on_finished(_iq: int) -> void:
+	_set_state(State.DYING)
 
 
 func _on_turned(perfect: bool, combo: int, snap: Vector2) -> void:
@@ -646,6 +697,11 @@ func _daily_number() -> int:
 
 
 # --- days in a row ---------------------------------------------------------
+
+
+## INTRUSO is a test: no continue, an IQ instead of a score.
+func _is_test() -> bool:
+	return MODES[mode].get("test", false)
 
 
 func _mode_open(m: String) -> bool:
