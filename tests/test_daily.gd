@@ -84,14 +84,30 @@ func _test_same_tower_and_dino() -> void:
 		same = same and a.start == b.start and a.end == b.end and a.chained == b.chained
 	_check(same, "TORRE: the same holes for everyone")
 
+	# DINO prepares only a screen or so ahead (one or two obstacles at the
+	# start): walk both down the road to compare a long stretch, birds,
+	# groups of four and chains included.
 	var r1 = RunnerScript.new(720.0, DailyScript.seed_for("runner", day))
 	var r2 = RunnerScript.new(720.0, DailyScript.seed_for("runner", day))
-	same = r1.obstacles.size() == r2.obstacles.size() and r1.obstacles.size() > 1
+	for r in [r1, r2]:
+		while r.obstacles.size() < 40:
+			r.x += 400.0 * r.unit
+			r._ensure_ahead()
+	same = r1.obstacles.size() == r2.obstacles.size()
 	for i in mini(r1.obstacles.size(), r2.obstacles.size()):
 		var a = r1.obstacles[i]
 		var b = r2.obstacles[i]
 		same = same and a.x == b.x and a.kind == b.kind and a.count == b.count
+		same = same and a.chained == b.chained
 	_check(same, "DINO: the same obstacles for everyone")
+	var r3 = RunnerScript.new(720.0, DailyScript.seed_for("runner", day + 1))
+	while r3.obstacles.size() < 40:
+		r3.x += 400.0 * r3.unit
+		r3._ensure_ahead()
+	var differ := false
+	for i in mini(r1.obstacles.size(), r3.obstacles.size()):
+		differ = differ or r1.obstacles[i].x != r3.obstacles[i].x
+	_check(differ, "DINO: another day, another road")
 
 
 func _test_best_of_the_day() -> void:

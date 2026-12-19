@@ -68,8 +68,7 @@ func _init() -> void:
 		b.text = tr(TABS[tab])
 		b.custom_minimum_size = Vector2(Hud.MODE_BUTTON_W, 72)
 		b.focus_mode = Control.FOCUS_NONE
-		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-		b.pressed.connect(func() -> void: _open_tab(tab))
+		UiKit.on_press(b, func() -> void: _open_tab(tab))
 		tabs.add_child(b)
 		_tabs[tab] = b
 	box.add_child(UiKit.spacer(10))
@@ -210,8 +209,7 @@ func _make_card(id: String) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = CARD_SIZE
 	b.focus_mode = Control.FOCUS_NONE
-	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	b.pressed.connect(func() -> void: _select(id))
+	UiKit.on_press(b, func() -> void: _select(id))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 10)

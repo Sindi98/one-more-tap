@@ -432,6 +432,10 @@ func _build_start() -> void:
 
 	_start_box.add_child(UiKit.spacer(16))
 	_start_best = UiKit.label("", _body_bold, 28, INK)
+	# On 16:9 screens the ball waits right behind this line: a dark outline
+	# keeps the white letters readable over the white ball.
+	_start_best.label_settings.outline_size = 10
+	_start_best.label_settings.outline_color = SHADE
 	_start_box.add_child(_start_best)
 	_start_box.add_child(UiKit.spacer(10))
 	_start_box.add_child(_lives_view())
@@ -452,8 +456,7 @@ func _build_start() -> void:
 	_daily_button = Button.new()
 	_daily_button.custom_minimum_size = Vector2(MODE_BUTTON_W, 72)
 	_daily_button.focus_mode = Control.FOCUS_NONE
-	_daily_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	_daily_button.pressed.connect(func() -> void: daily_pressed.emit())
+	UiKit.on_press(_daily_button, func() -> void: daily_pressed.emit())
 	_style_daily()
 	_styles_row.add_child(_daily_button)
 	_hockey = Button.new()
@@ -473,8 +476,7 @@ func _build_start() -> void:
 		b.text = tr(MODE_NAMES[mode])
 		b.custom_minimum_size = Vector2(MODE_BUTTON_W, 84)
 		b.focus_mode = Control.FOCUS_NONE
-		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-		b.pressed.connect(func() -> void: mode_pressed.emit(mode))
+		UiKit.on_press(b, func() -> void: mode_pressed.emit(mode))
 		_modes.add_child(b)
 		_mode_buttons[mode] = b
 	_style_mode_buttons()
@@ -617,8 +619,7 @@ func _build_mute() -> void:
 	_mute = Button.new()
 	_mute.text = tr("SOUND_ON")
 	_mute.focus_mode = Control.FOCUS_NONE
-	_mute.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	_mute.pressed.connect(func() -> void: mute_pressed.emit())
+	UiKit.on_press(_mute, func() -> void: mute_pressed.emit())
 	UiKit.style_button(_mute, _display, 20, MUTED)
 	_root.add_child(_mute)
 	_mute.set_anchors_preset(Control.PRESET_TOP_RIGHT)
