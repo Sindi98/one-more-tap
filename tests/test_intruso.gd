@@ -18,11 +18,13 @@ func _init() -> void:
 	_test_difficulty_never_drops()
 	_test_time_to_read()
 	_test_card_is_not_a_test_train()
+	_test_fair_at_ring_entry()
 	_test_oracle_gets_145()
 	_test_never_tap()
 	_test_random_is_below_average()
 	_test_each_result()
 	_test_one_answer_per_train()
+	_test_grace_on_the_last_wagon()
 	_test_never_revives()
 	_test_iq_curve()
 	_test_bands()
@@ -72,7 +74,7 @@ func _test_structure() -> void:
 		for i in empty:
 			free += r.trains[i].weight
 		_check(free == 10, "never tapping is always worth 10 of 60")
-		_check(r.ahead == floori(IntrusoScript.FOG / IntrusoScript.PITCH), "wagons seen above the ring")
+		_check(r.ahead == 6 and r.ahead_max == 7, "6 wagons fully drawn above one entering the ring, 7 above one leaving")
 
 
 func _test_same_trains_any_width() -> void:
@@ -120,6 +122,39 @@ func _test_card_is_not_a_test_train() -> void:
 		_check(_same_train(r.card, IntrusoScript.new(720.0, s).card), "the same card for the same seed")
 		for t in r.trains:
 			_check(not _same_train(r.card, t), "seed %d: the card is none of the 24 trains" % s)
+
+
+## What the screen shows when each wagon enters the ring (everything already
+## passed, and the wagons above the ring drawn at 80% or more) points at the
+## intruder and at nothing else: the fairness check and the drawing agree.
+func _test_fair_at_ring_entry() -> void:
+	var bad := 0
+	var checked := 0
+	for s in range(1, 101):
+		var r = IntrusoScript.new(720.0, s)
+		for t in r.trains:
+			var n: int = t.wagons.size()
+			var k: int = t.intruder
+			var last: int = mini(n - 1, k + 1) if k >= 0 else n - 1
+			for j in last + 1:
+				var seen := j
+				while seen + 1 < n and _entry_offset(j, seen + 1) >= -IntrusoScript.FOG + 0.2 * IntrusoScript.FADE:
+					seen += 1
+				var found: Array = G.readings(t.wagons, seen)
+				var ok := true
+				if j == k:
+					ok = not found.is_empty() and found.all(func(x): return x["exception"] == k)
+				else:
+					ok = not found.any(func(x): return x["exception"] == j)
+				checked += 1
+				if not ok:
+					bad += 1
+	_check(bad == 0, "at ring entry the intruder, and only it, can be told (%d of %d wagons wrong)" % [bad, checked])
+
+
+## Where wagon `i` is, from the ring, when wagon `j` enters it.
+func _entry_offset(j: int, i: int) -> float:
+	return -IntrusoScript.PITCH / 2.0 - (i - j) * IntrusoScript.PITCH
 
 
 # --- playing -----------------------------------------------------------------
@@ -264,6 +299,31 @@ func _test_one_answer_per_train() -> void:
 		r.update(DT)
 		guard += 1
 	_check(r.tap().is_empty() and r.current == 0, "no answer in the gap before the next train")
+
+
+## An intruder in last place has the same tolerance: a tap just after it
+## left the ring still takes it, though no wagon is in the ring any more.
+func _test_grace_on_the_last_wagon() -> void:
+	var cases := 0
+	for s in range(1, 30):
+		var r = IntrusoScript.new(720.0, s)
+		for i in 24:
+			var t = r.trains[i]
+			var k: int = t.intruder
+			if k < 0 or k != t.wagons.size() - 1:
+				continue
+			r.start()
+			r.current = i
+			r.phase = IntrusoScript.Phase.ARRIVE
+			r.travel = IntrusoScript.FOG + k * IntrusoScript.PITCH + IntrusoScript.PITCH / 2.0 + 0.05 * t.speed
+			_check(r.in_ring() == -1, "the last wagon has just left the ring")
+			var got: Dictionary = r.tap()
+			_check(got.get("result") == "hit", "seed %d train %d: a tap 0.05 s late on the last wagon is right (got %s)" % [s, i, got])
+			cases += 1
+			break
+		if cases >= 5:
+			break
+	_check(cases >= 5, "enough trains with the intruder last (%d)" % cases)
 
 
 func _test_never_revives() -> void:

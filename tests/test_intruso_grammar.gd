@@ -30,7 +30,8 @@ const PAIRS := [
 	[F.DUAL, 3],
 ]
 const LENGTHS := [[9, 9], [12, 13], [16, 17], [16, 17]]  ## per block, as Intruso.LENGTHS
-const AHEAD := 6  ## wagons seen above the ring (Intruso: floor(FOG / PITCH) = 300 / 50)
+const AHEAD := 6  ## wagons fully drawn above one entering the ring (Intruso.ahead)
+const AHEAD_MAX := 7  ## above one leaving it (Intruso.ahead_max)
 
 var _fails := 0
 
@@ -151,8 +152,8 @@ func _test_generated_trains_are_fair() -> void:
 			rng.seed = s + 1
 			var n: int = LENGTHS[block][s % 2]
 			for intruder in [true, false]:
-				var t: G.Train = G.make_train(rng, f, block, n, intruder, AHEAD)
-				var ok := G.is_fair(t, AHEAD) and t.wagons.size() == n and t.family == f
+				var t: G.Train = G.make_train(rng, f, block, n, intruder, AHEAD, AHEAD_MAX)
+				var ok := G.is_fair(t, AHEAD, AHEAD_MAX) and t.wagons.size() == n and t.family == f
 				ok = ok and t.block == block and (t.intruder >= 0) == intruder
 				if intruder:
 					var d: Array = (t.wagons[t.intruder] as G.Wagon).diff(t.expected)
@@ -171,8 +172,8 @@ func _test_same_seed_same_train() -> void:
 		a.seed = 77
 		b.seed = 77
 		var block: int = pair[1]
-		var x: G.Train = G.make_train(a, pair[0], block, LENGTHS[block][1], true, AHEAD)
-		var y: G.Train = G.make_train(b, pair[0], block, LENGTHS[block][1], true, AHEAD)
+		var x: G.Train = G.make_train(a, pair[0], block, LENGTHS[block][1], true, AHEAD, AHEAD_MAX)
+		var y: G.Train = G.make_train(b, pair[0], block, LENGTHS[block][1], true, AHEAD, AHEAD_MAX)
 		var same := x.intruder == y.intruder and x.attr == y.attr and x.wagons.size() == y.wagons.size()
 		for i in mini(x.wagons.size(), y.wagons.size()):
 			same = same and (x.wagons[i] as G.Wagon).equals(y.wagons[i])
@@ -188,7 +189,7 @@ func _test_positions_spread() -> void:
 			for s in 300:
 				var rng := RandomNumberGenerator.new()
 				rng.seed = 1000 + s
-				seen[G.make_train(rng, pair[0], block, n, true, AHEAD).intruder] = true
+				seen[G.make_train(rng, pair[0], block, n, true, AHEAD, AHEAD_MAX).intruder] = true
 			_check(seen.size() >= 6, "family %d, %d wagons: %d intruder positions" % [pair[0], n, seen.size()])
 
 

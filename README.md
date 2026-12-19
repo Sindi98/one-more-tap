@@ -46,7 +46,7 @@ La modalità si sceglie con i pulsanti in basso nella schermata iniziale; dal ga
 
 ### INTRUSO
 
-- **Un test, non una corsa**: 24 treni, sempre più difficili, circa 3 minuti e mezzo. Dall'alto scende un treno di vagoni neon: le forme seguono uno schema (si alternano, girano, aggiungono un pallino, si ripetono a specchio...) e un solo vagone lo rompe, l'intruso. Lo tocchi quando passa nell'anello. In un treno per blocco l'intruso non c'è: la risposta giusta è non toccare.
+- **Un test, non una corsa**: 24 treni, sempre più difficili, poco meno di 4 minuti. Dall'alto scende un treno di vagoni neon: le forme seguono uno schema (si alternano, girano, aggiungono un pallino, si ripetono a specchio...) e un solo vagone lo rompe, l'intruso. Lo tocchi quando passa nell'anello. In un treno per blocco l'intruso non c'è: la risposta giusta è non toccare.
 - **Un tocco ovunque**: il primo tocco che sceglie un vagone è la risposta del treno; gli altri non contano. Un tocco fino a 0,12 s dopo che l'intruso ha lasciato l'anello lo prende ancora.
 - **Sbagliare non chiude il test**: il treno si ferma un attimo, il vagone toccato (o l'intruso lasciato passare) ha una cornice rossa, l'intruso vero è cerchiato e accanto c'è il **fantasma** tratteggiato del vagone che doveva esserci. Accanto al treno una parola dice cosa è successo: "Troppo presto", "Troppo tardi", "Non era questo", "Nessun intruso", "È passato".
 - **Gli schemi sono sempre leali**: ogni treno si ripete con un periodo da 1 a 6, la forma che doveva esserci è dimostrata da almeno due vagoni uguali, e quello che il giocatore ha visto quando decide indica l'intruso e nient'altro. Dal treno 7 l'intruso non salta all'occhio: il suo valore sbagliato c'è anche in altri vagoni. Mai il colore: solo forma, direzione della freccia, pallini, pieno o vuoto (`scripts/intruso_grammar.gd`).
@@ -261,7 +261,7 @@ Prova veloce su Android: template di export, JDK 17 e Android SDK installati, *P
 ## Prossimi passi
 
 1. Playtest su telefono vero: tarare `W_START`, `W_STEP`, `V_START`, `V_STEP`, `PERFECT_FRAC` in `track.gd`, le costanti in cima a `tower.gd` e `runner.gd`, più `REVIVE_SLOW`, la frequenza degli annunci in `ad_pacing.gd` e le vite in `lives.gd` (`MAX`, `REFILL_SECONDS`).
-1. INTRUSO con persone vere, alla prima volta: il 100 di `IQ_CURVE` in cima a `intruso.gd` è tarato su un giocatore simulato (sbaglia il 15%, 35%, 55% e 70% dei treni nei blocchi 1-4: QI medio 97, mediana 100); con i risultati veri si sposta il punto 0,47. Da lì anche `SPEEDS`, `FOG`, `PITCH`, `GRACE` e i tempi di riscontro (un test dura circa 3 minuti e mezzo).
+1. INTRUSO con persone vere, alla prima volta: il 100 di `IQ_CURVE` in cima a `intruso.gd` è tarato su un giocatore simulato (sbaglia il 15%, 35%, 55% e 70% dei treni nei blocchi 1-4: QI medio 97, mediana 100); con i risultati veri si sposta il punto 0,47. Da lì anche `SPEEDS`, `FOG`, `PITCH`, `GRACE` e i tempi di riscontro (un test dura in media 224 secondi con un giocatore perfetto).
 2. Creare i prodotti negli store e provarli con un account di test ([PUBBLICAZIONE.md](PUBBLICAZIONE.md#7-acquisti-in-app)).
 3. Skin del Dino nel negozio.
 4. AIR HOCKEY con due o più telefoni veri, in Wi-Fi e online: tarare in cima a `hockey.gd` dimensioni, attrito e bot (`BOT_SPEED`, `BOT_STRIKE`, `BOT_THINK`, `BOT_EYES`).

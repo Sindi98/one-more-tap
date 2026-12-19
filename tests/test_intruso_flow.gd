@@ -228,7 +228,7 @@ func _test_daily_first_attempt_counts() -> void:
 	_check(game.daily.best_of("intruso") == 145 and game.best["intruso"] == 145, "and records nothing")
 	game._state_time = 1.1
 	game._on_menu_pressed()
-	_check(game.hud._start_best.text == tr("DAILY_IQ") % 145, "the start screen shows today's IQ")
+	_check(game.hud._start_best.text == tr("DAILY_DONE_IQ") % 145, "the start screen keeps today's IQ, and that retries don't count")
 	await _drop(game)
 
 
@@ -248,6 +248,7 @@ func _test_daily_attempt_survives_restart() -> void:
 	if not game.daily_on:
 		game._on_daily_pressed()
 	_check(game.hud._start_rules.text == tr("DAILY_USED"), "the start screen says so")
+	_check(game.hud._start_best.text == tr("DAILY_USED"), "and keeps saying it once the notice is gone")
 	game._press()
 	_run(game, _oracle, func() -> bool: return game.state == game.State.OVER)
 	_check(game.hud._note.text == tr("DAILY_PRACTICE"), "the next one is practice")

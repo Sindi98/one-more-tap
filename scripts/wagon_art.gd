@@ -5,44 +5,70 @@ extends RefCounted
 ## (IntrusoView) and by the riddle on the share card, so both look the same.
 ## Shapes only, never colours: everything is drawn in the one colour given.
 
-const SHAPE_SCALE := 0.36  ## half-size of the shape, as a share of the box
-const DOT_RADIUS := 0.055
+const SHAPE_SCALE := 0.34  ## half-size of the shape, as a share of the box
+const SHAPE_LIFT := 0.1  ## the shape sits this much above the centre, the dots below
+const DOT_RADIUS := 0.085  ## big enough to count 3 against 4 on a moving wagon
+const DOT_STEP := 2.6  ## from one dot to the next, in dot radii
+const DOT_Y := 0.36  ## the row of dots, below the centre
 const LINE := 0.06  ## outline width, as a share of the box
 
 
+## What a wagon is made of, around `center` with a box of side `size`: the
+## shape's outline, the box, the dots (centres) and their radius, whether it
+## is filled. ghost: the wagon that should have been there, shown whole
+## (shape, fill and dots) but dashed and see-through.
+static func parts(w: IntrusoGrammar.Wagon, center: Vector2, size: float, ghost := false) -> Dictionary:
+	var half := size * 0.5
+	var box := PackedVector2Array()
+	if not ghost:
+		box = PackedVector2Array(
+			[
+				center + Vector2(-half, -half),
+				center + Vector2(half, -half),
+				center + Vector2(half, half),
+				center + Vector2(-half, half),
+				center + Vector2(-half, -half),
+			]
+		)
+	var r := size * DOT_RADIUS
+	var dots: Array[Vector2] = []
+	for i in w.dots:
+		dots.append(center + Vector2((i - (w.dots - 1) * 0.5) * r * DOT_STEP, size * DOT_Y))
+	return {
+		"shape": _shape_points(w, center + Vector2(0.0, -size * SHAPE_LIFT), size * SHAPE_SCALE),
+		"box": box,
+		"dots": dots,
+		"dot_radius": r,
+		"filled": w.filled,
+		"ghost": ghost,
+		"width": maxf(1.5, size * LINE),
+	}
+
+
 ## `center` and `size` (the side of the box) in the canvas' own units.
-## ghost: only a dashed outline of the shape, for the wagon that should have
-## been there.
 static func draw(
 	ci: CanvasItem, center: Vector2, size: float, w: IntrusoGrammar.Wagon, color: Color, ghost := false
 ) -> void:
-	var width := maxf(1.5, size * LINE)
-	var shape := _shape_points(w, center + Vector2(0.0, -size * 0.08), size * SHAPE_SCALE)
+	var p := parts(w, center, size, ghost)
+	var shape: PackedVector2Array = p["shape"]
+	var width: float = p["width"]
+	var r: float = p["dot_radius"]
 	if ghost:
+		if p["filled"]:
+			ci.draw_colored_polygon(shape, Color(color, color.a * 0.28))
 		_dashed(ci, shape, color, width)
+		for d in p["dots"]:
+			ci.draw_arc(d, r, 0.0, TAU, 16, color, maxf(1.2, width * 0.6), true)
 		return
-	var half := size * 0.5
-	var box := PackedVector2Array(
-		[
-			center + Vector2(-half, -half),
-			center + Vector2(half, -half),
-			center + Vector2(half, half),
-			center + Vector2(-half, half),
-			center + Vector2(-half, -half),
-		]
-	)
+	var box: PackedVector2Array = p["box"]
 	_glow(ci, box, color, width * 0.6)
 	ci.draw_polyline(box, Color(color, color.a * 0.55), width * 0.6, true)
-	if w.filled:
+	if p["filled"]:
 		ci.draw_colored_polygon(shape, Color(color, color.a * 0.85))
 	_glow(ci, _closed(shape), color, width)
 	ci.draw_polyline(_closed(shape), color, width, true)
-	# Dots in a row along the bottom of the box, centred.
-	var r := size * DOT_RADIUS
-	var y := center.y + half - size * 0.14
-	for i in w.dots:
-		var x := center.x + (i - (w.dots - 1) * 0.5) * r * 3.2
-		ci.draw_circle(Vector2(x, y), r, color)
+	for d in p["dots"]:
+		ci.draw_circle(d, r, color)
 
 
 ## The outline of the wagon's shape around `c`, `s` from the centre to the edge.

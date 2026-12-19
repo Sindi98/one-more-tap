@@ -100,9 +100,9 @@ Tutto quello che segue vive nella classe delle regole (`Intruso`, sezione 7.1): 
 
 ### 5.1 Il treno, l'anello, la nebbia
 
-- Ogni vagone è un riquadro di circa 40 unità con circa 10 unità di spazio tra un vagone e l'altro, quindi un **passo** di 50 unità (circa 92 pixel su 720). Con la nebbia a 300 unità si vedono 6 vagoni sopra l'anello: abbastanza perché negli schemi di periodo 6 l'intruso possa stare anche nel secondo periodo con due testimoni in vista.
+- Ogni vagone è un riquadro di circa 40 unità con circa 10 unità di spazio tra un vagone e l'altro, quindi un **passo** di 50 unità (circa 92 pixel su 720). Con la nebbia a 360 unità, quando un vagone entra nell'anello se ne vedono interi 6 sopra (7 quando ne esce): abbastanza perché negli schemi di periodo 6 l'intruso possa stare anche nel secondo periodo con due testimoni in vista fin dal primo istante in cui si può toccare.
 - L'anello è fisso. Il treno scende a velocità costante durante quel treno.
-- **La nebbia rende la sfida uguale su ogni schermo.** I vagoni compaiono a una distanza fissa sopra l'anello, misurata in unità di progetto (circa 300 unità), con una breve dissolvenza. Così il tempo per leggere è lo stesso su uno schermo alto 1280 o 1560 pixel: i telefoni più alti vedono più sfondo, non più treno.
+- **La nebbia rende la sfida uguale su ogni schermo.** I vagoni compaiono a una distanza fissa sopra l'anello, misurata in unità di progetto (360 unità), con una breve dissolvenza, e quelli passati spariscono a una distanza fissa sotto (170 unità). Così il tempo per leggere è lo stesso su uno schermo alto 1280 o 1560 pixel: i telefoni più alti vedono più sfondo, non più treno.
 - Le posizioni e i tempi sono calcolati dalle regole in unità, mai dall'altezza dello schermo. È la vista che mette l'anello al 72% dello schermo e la nebbia sopra.
 
 ### 5.2 Il tocco

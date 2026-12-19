@@ -17,6 +17,10 @@ func _initialize() -> void:
 	await _test_pause_hides_wagons()
 	await _test_geometry()
 	await _test_ring_only_during_the_test()
+	await _test_same_train_on_every_screen()
+	_test_ghost_shows_what_was_expected()
+	_test_dots_are_readable()
+	await _test_words_fit_beside_the_train()
 	await _test_draws_without_errors()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -93,6 +97,76 @@ func _test_ring_only_during_the_test() -> void:
 	# the word of a feedback goes beside the train, not over the answer
 	var word: Vector2 = view.word_position()
 	_check(word.x < view.ring_world().x - IntrusoScript.WAGON * rules.unit, "the feedback word sits left of the train")
+	await _free(view)
+
+
+## A taller phone sees more background, not more train: wagons fade in at
+## the fog line and out at a fixed distance below the ring, whatever the
+## screen's height.
+func _test_same_train_on_every_screen() -> void:
+	var rules = IntrusoScript.new(720.0, 7)
+	var view = _view(rules)
+	rules.start()
+	var shown := []
+	for h in [1280.0, 1560.0]:
+		view.view_rect = Rect2(Vector2(0, -0.72 * h), Vector2(720, h))
+		var row := []
+		var below: float = IntrusoScript.BELOW
+		for y in [-IntrusoScript.FOG - 1.0, -IntrusoScript.FOG + IntrusoScript.FADE, 0.0, below - IntrusoScript.FADE, below + 1.0]:
+			rules.travel = IntrusoScript.FOG + y  # wagon 0 at offset y
+			row.append(view.wagon_alpha(0))
+		shown.append(row)
+	_check(shown[0] == shown[1], "the same wagons on a short and a tall screen (%s / %s)" % shown)
+	var row: Array = shown[0]
+	_check(row[0] == 0.0 and row[1] == 1.0 and row[2] == 1.0, "hidden above the fog, fully drawn below it")
+	_check(row[3] == 1.0 and row[4] == 0.0, "gone beyond %.0f below the ring" % IntrusoScript.BELOW)
+	await _free(view)
+
+
+## The ghost is the whole wagon that should have been there: its dots and
+## its fill too, not only the outline of its shape (in the last block the
+## mistake is often in the dots).
+func _test_ghost_shows_what_was_expected() -> void:
+	var G := preload("res://scripts/intruso_grammar.gd")
+	var w = G.Wagon.new(G.Shape.HEXAGON, 0, 4, true)
+	var ghost: Dictionary = WagonArt.parts(w, Vector2.ZERO, 74.0, true)
+	_check(ghost["ghost"] and ghost["dots"].size() == 4, "the ghost shows its 4 dots")
+	_check(ghost["filled"], "and that it is filled")
+	var hollow: Dictionary = WagonArt.parts(G.Wagon.new(G.Shape.SQUARE, 0, 0, false), Vector2.ZERO, 74.0, true)
+	_check(hollow["dots"].is_empty() and not hollow["filled"], "an empty outlined ghost stays so")
+
+
+## Dots decide many trains of the last block: big enough to count at a glance,
+## inside the box, clear of the shape.
+func _test_dots_are_readable() -> void:
+	var G := preload("res://scripts/intruso_grammar.gd")
+	var size := IntrusoScript.WAGON * 720.0 / IntrusoScript.BASE_WIDTH
+	for shape in G.Shape.values():
+		var p: Dictionary = WagonArt.parts(G.Wagon.new(shape, 1, 4, true), Vector2.ZERO, size, false)
+		var r: float = p["dot_radius"]
+		_check(r * 2.0 >= 11.0, "dots at least 11 px across at 720 (%.1f)" % (r * 2.0))
+		var shape_bottom := -INF
+		for q in p["shape"]:
+			shape_bottom = maxf(shape_bottom, q.y)
+		for d in p["dots"]:
+			_check(absf(d.x) + r <= size * 0.5 and d.y + r <= size * 0.5, "dots inside the box")
+			_check(d.y - r > shape_bottom, "dots clear of the shape %d" % shape)
+
+
+## The word of a feedback must fit beside the train in every language, or the
+## clamp at the screen edge pushes it over the wagons.
+func _test_words_fit_beside_the_train() -> void:
+	var rules = IntrusoScript.new(720.0, 7)
+	var view = _view(rules)
+	view.fx.reset(rules.unit)  # as the game does: labels at the game's size
+	view.view_rect = Rect2(Vector2(0, -922), Vector2(720, 1280))
+	rules.start()
+	var room: float = view.word_room()
+	_check(room > 150.0, "room for a word beside the train (%.0f)" % room)
+	for word in ["DEMASIADO PRONTO", "DEMASIADO TARDE", "NENHUM INTRUSO", "CE N'ÉTAIT PAS ÇA", "NICHT DIESER"]:
+		var size: int = view.fx.text_size(word, room)
+		var width: float = view.fx.text_width(word, size)
+		_check(width <= room, "%s fits in %.0f (%.0f at %d)" % [word, room, width, size])
 	await _free(view)
 
 

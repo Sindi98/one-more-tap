@@ -242,6 +242,7 @@ func _set_mode(m: String) -> void:
 		views[k].visible = k == mode
 	hud.set_mode(mode, _mode_locks(), _daily_number())
 	hud.set_best(0 if _is_test() else _shown_best())
+	hud.daily_used = daily_on and mode in Daily.FIRST_ONLY and daily.attempted_today(mode)
 	_new_run()
 	_set_state(State.READY)
 	hud.show_start(_shown_best())
@@ -476,16 +477,18 @@ func _on_scored(score: int) -> void:
 ## where it happened and a soft sound, no shake (the next train is coming).
 func _on_judged(_index: int, result: String, right: bool) -> void:
 	var at: Vector2 = views[mode].ball_position()
-	var word: Vector2 = (views[mode] as IntrusoView).word_position()  # beside the train
+	var view := views[mode] as IntrusoView
+	var word := view.word_position()  # beside the train, shrunk to fit there
+	var room := view.word_room()
 	if right:
 		var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
 		fx.burst(at, 8, neon, 0.8)
-		fx.float_text(tr("RIGHT"), word, neon)
+		fx.float_text(tr("RIGHT"), word, neon, room)
 		sfx.perfect((run as Intruso).streak)
 		_vibrate(10)
 	else:
 		fx.burst(at, 6, ModeView.HOT, 0.6)
-		fx.float_text(tr(RESULT_WORDS.get(result, "RESULT_WRONG")), word, ModeView.HOT)
+		fx.float_text(tr(RESULT_WORDS.get(result, "RESULT_WRONG")), word, ModeView.HOT, room)
 		sfx.wrong()
 		_vibrate(20)
 

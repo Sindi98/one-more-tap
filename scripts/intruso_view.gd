@@ -8,7 +8,6 @@ extends ModeView
 ## screen (Intruso.FOG), so a taller phone sees more background, not more train.
 
 const RING_SCREEN_Y := 0.72
-const FADE := 30.0  ## design units below the fog line over which a wagon appears
 const GHOST_SHIFT := 1.35  ## the ghost sits this many wagons to the right of the intruder
 
 var rules: Intruso
@@ -49,6 +48,15 @@ func word_position() -> Vector2:
 	return ring_world() + Vector2(-Intruso.WAGON * 2.8 * rules.unit, -Intruso.PITCH * 0.5 * rules.unit)
 
 
+## How wide that word may be: what lies between the screen's left edge and
+## the train, twice the distance from its centre to the nearer side.
+func word_room() -> float:
+	var word := word_position()
+	var left := word.x - view_rect.position.x - 12.0 * rules.unit
+	var right := (ring_world().x - Intruso.WAGON * 0.9 * rules.unit) - word.x
+	return 2.0 * minf(left, right)
+
+
 func camera_target(view: Vector2, _after_fall: bool) -> Vector2:
 	return ring_world() - Vector2(0.0, view.y * (RING_SCREEN_Y - 0.5))
 
@@ -66,6 +74,15 @@ func ball_position() -> Vector2:
 	if t.intruder >= 0:
 		return wagon_world(t.intruder)
 	return ring_world()
+
+
+## How much of wagon `i` shows: it fades in at the fog line and out at
+## Intruso.BELOW, the same on every screen.
+func wagon_alpha(i: int) -> float:
+	var y := rules.offset(i)
+	var top := clampf((y + Intruso.FOG) / Intruso.FADE, 0.0, 1.0)
+	var bottom := clampf((Intruso.BELOW - y) / Intruso.FADE, 0.0, 1.0)
+	return minf(top, bottom)
 
 
 func tick(delta: float) -> void:
@@ -119,16 +136,16 @@ func _draw_train(neon: Color) -> void:
 	var u := rules.unit
 	var t := rules.train()
 	var size := Intruso.WAGON * u
-	var bottom := view_rect.end.y + size
 	var last := Vector2.INF
 	for i in t.wagons.size():
-		var y := rules.offset(i)
-		if y < -Intruso.FOG:
+		if rules.offset(i) < -Intruso.FOG:
 			break  # the rest of the train is still in the fog
+		var alpha := wagon_alpha(i)
 		var at := wagon_world(i)
-		if at.y - size > bottom:
+		if alpha <= 0.0:
+			last = Vector2.INF
 			continue
-		var color := Color(neon, clampf((y + Intruso.FOG) / FADE, 0.0, 1.0))
+		var color := Color(neon, alpha)
 		if last != Vector2.INF:
 			draw_line(last + Vector2(0, -size * 0.5), at + Vector2(0, size * 0.5), Color(color, color.a * 0.4), 2.0 * u)
 		WagonArt.draw(self, at, size, t.wagons[i], Color.from_hsv(hue / 360.0, 0.35, 1.0, color.a))

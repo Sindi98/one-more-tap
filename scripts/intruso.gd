@@ -29,7 +29,13 @@ const SPEEDS := [80.0, 95.0, 110.0, 120.0]  ## how fast the trains come down, pe
 const LENGTHS := [[9, 9], [12, 13], [16, 17], [16, 17]]  ## wagons per train, per block
 const PITCH := 50.0  ## from one wagon to the next
 const WAGON := 40.0  ## size of a wagon
-const FOG := 300.0  ## the wagons appear this far above the ring, on every screen
+## The wagons appear this far above the ring, on every screen: when a wagon
+## enters the ring, the 6 after it are fully drawn above.
+const FOG := 360.0
+const FADE := 30.0  ## a wagon fades in over this distance below the fog line
+## Passed wagons fade out this far below the ring (over FADE), on every screen:
+## the shortest supported screen shows about 190 units below the ring.
+const BELOW := 170.0
 const GRACE := 0.12  ## a tap this late, just after the intruder left the ring, still takes it
 const FEEDBACK_RIGHT := 0.5
 const FEEDBACK_WRONG := 1.6  ## time to look at the ghost of the right wagon
@@ -72,7 +78,8 @@ const BLUEPRINT := [
 
 var trains: Array = []  ## of IntrusoGrammar.Train
 var card: IntrusoGrammar.Train  ## the riddle of the share card, none of the 24
-var ahead := 0  ## wagons the player sees above the ring
+var ahead := 0  ## wagons fully drawn above one entering the ring
+var ahead_max := 0  ## and above one leaving it
 var current := 0  ## the train coming down, 0..23
 var phase := Phase.ARRIVE
 var phase_time := 0.0  ## seconds in the current phase
@@ -84,7 +91,8 @@ var iq := 0  ## the result, once the test is done
 
 func _init(p_width := 720.0, p_seed := 0) -> void:
 	unit = p_width / BASE_WIDTH
-	ahead = floori(FOG / PITCH)
+	ahead = floori((FOG - FADE - PITCH / 2.0) / PITCH)
+	ahead_max = floori((FOG - FADE + PITCH / 2.0) / PITCH)
 	var rng := RandomNumberGenerator.new()
 	if p_seed == 0:
 		rng.randomize()
@@ -101,7 +109,7 @@ func _init(p_width := 720.0, p_seed := 0) -> void:
 		var lengths: Array = LENGTHS[b]
 		# Never shorter than the train before.
 		length = clampi(maxi(rng.randi_range(lengths[0], lengths[1]), length), lengths[0], lengths[1])
-		var t := IntrusoGrammar.make_train(rng, BLUEPRINT[i], b, length, not (i in empty), ahead)
+		var t := IntrusoGrammar.make_train(rng, BLUEPRINT[i], b, length, not (i in empty), ahead, ahead_max)
 		t.weight = WEIGHTS[b]
 		t.speed = SPEEDS[b]
 		trains.append(t)
@@ -149,10 +157,15 @@ func tap() -> Dictionary:
 	if not started or not alive or phase != Phase.ARRIVE:
 		return {}
 	var j := in_ring()
-	if j < 0:
-		return {}
 	var t := train()
 	var k := t.intruder
+	# The tolerance holds for an intruder in last place too, with no wagon in
+	# the ring after it.
+	if j < 0 and k == t.wagons.size() - 1 and offset(k) > PITCH / 2.0:
+		if offset(k) - PITCH / 2.0 <= GRACE * t.speed:
+			return _judge("hit", k)
+	if j < 0:
+		return {}
 	if k < 0:
 		return _judge("false_alarm", j)
 	# Right after the intruder left the ring, the tap was meant for it.

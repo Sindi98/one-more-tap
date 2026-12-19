@@ -155,8 +155,10 @@ static func _other(group: Array, skip: int) -> int:
 
 
 ## The checks of a fair train (spec 5.5). `ahead`: how many wagons the player
-## sees above the ring.
-static func is_fair(train: Train, ahead: int) -> bool:
+## sees above one entering the ring; `ahead_max`: above one leaving it (-1: the
+## same). Every view in between must be fair, from the first moment a wagon
+## can be tapped to the last.
+static func is_fair(train: Train, ahead: int, ahead_max := -1) -> bool:
 	var n := train.wagons.size()
 	var k := train.intruder
 	var p := train.period
@@ -190,17 +192,18 @@ static func is_fair(train: Train, ahead: int) -> bool:
 	# intruder and at nothing else.
 	var last := mini(n - 1, k + 1) if k >= 0 else n - 1
 	for j in last + 1:
-		var found := readings(train.wagons, mini(n - 1, j + ahead))
-		if j == k:
-			if found.is_empty():
-				return false
-			for x in found:
-				if x["exception"] != k:
+		for a in range(ahead, maxi(ahead, ahead_max) + 1):
+			var found := readings(train.wagons, mini(n - 1, j + a))
+			if j == k:
+				if found.is_empty():
 					return false
-		else:
-			for x in found:
-				if x["exception"] == j:
-					return false
+				for x in found:
+					if x["exception"] != k:
+						return false
+			else:
+				for x in found:
+					if x["exception"] == j:
+						return false
 	return true
 
 
@@ -229,7 +232,13 @@ class Pattern:
 ## seed always gives the same train; an unfair draw is thrown away and drawn
 ## again from the same rng.
 static func make_train(
-	rng: RandomNumberGenerator, family: int, block: int, length: int, has_intruder: bool, ahead: int
+	rng: RandomNumberGenerator,
+	family: int,
+	block: int,
+	length: int,
+	has_intruder: bool,
+	ahead: int,
+	ahead_max := -1
 ) -> Train:
 	var t := Train.new()
 	for attempt in MAX_TRIES:
@@ -254,7 +263,7 @@ static func make_train(
 			t.intruder = k
 			t.expected = expected
 			t.attr = attr
-		if is_fair(t, ahead):
+		if is_fair(t, ahead, ahead_max):
 			return t
 	push_error("IntrusoGrammar: no fair train of family %d in %d tries" % [family, MAX_TRIES])
 	return t
