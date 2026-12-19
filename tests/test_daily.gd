@@ -10,6 +10,7 @@ const TowerScript := preload("res://scripts/tower.gd")
 const RunnerScript := preload("res://scripts/runner.gd")
 
 const MODES := ["zigzag", "tower", "runner"]
+const DINO_POINTS := 2400.0  ## how far down the DINO road the daily test walks
 
 var _fails := 0
 
@@ -85,29 +86,45 @@ func _test_same_tower_and_dino() -> void:
 	_check(same, "TORRE: the same holes for everyone")
 
 	# DINO prepares only a screen or so ahead (one or two obstacles at the
-	# start): walk both down the road to compare a long stretch, birds,
-	# groups of four and chains included.
+	# start): walk both down the road to 2400 points, where birds, groups of
+	# four cacti and chains have all come in, and compare the whole stretch.
 	var r1 = RunnerScript.new(720.0, DailyScript.seed_for("runner", day))
 	var r2 = RunnerScript.new(720.0, DailyScript.seed_for("runner", day))
 	for r in [r1, r2]:
-		while r.obstacles.size() < 40:
-			r.x += 400.0 * r.unit
-			r._ensure_ahead()
+		_walk_to(r, DINO_POINTS)
 	same = r1.obstacles.size() == r2.obstacles.size()
+	var birds := 0
+	var fours := 0
+	var chained := 0
 	for i in mini(r1.obstacles.size(), r2.obstacles.size()):
 		var a = r1.obstacles[i]
 		var b = r2.obstacles[i]
 		same = same and a.x == b.x and a.kind == b.kind and a.count == b.count
 		same = same and a.chained == b.chained
+		if a.kind == RunnerScript.Kind.BIRD_LOW or a.kind == RunnerScript.Kind.BIRD_HIGH:
+			birds += 1
+		elif a.count == 4:
+			fours += 1
+		if a.chained:
+			chained += 1
 	_check(same, "DINO: the same obstacles for everyone")
+	_check(birds > 0 and fours > 0 and chained >= 3,
+		"DINO: the stretch compared has birds (%d), groups of four (%d) and chains (%d)" % [birds, fours, chained])
 	var r3 = RunnerScript.new(720.0, DailyScript.seed_for("runner", day + 1))
-	while r3.obstacles.size() < 40:
-		r3.x += 400.0 * r3.unit
-		r3._ensure_ahead()
+	_walk_to(r3, DINO_POINTS)
 	var differ := false
 	for i in mini(r1.obstacles.size(), r3.obstacles.size()):
 		differ = differ or r1.obstacles[i].x != r3.obstacles[i].x
 	_check(differ, "DINO: another day, another road")
+
+
+## Walks a DINO run forward, without playing it, until obstacles are ready
+## up to `points` (passed ones are let go only while it is played).
+func _walk_to(r, points: float) -> void:
+	r._ensure_ahead()
+	while r._points(r.obstacles[-1].x) < points:
+		r.x += 400.0 * r.unit
+		r._ensure_ahead()
 
 
 func _test_best_of_the_day() -> void:

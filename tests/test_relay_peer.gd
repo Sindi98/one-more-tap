@@ -73,8 +73,16 @@ func _test_host_side() -> void:
 	_check(host.get_available_packet_count() == 1, "only guests in the room are heard")
 	_check(host.get_packet_peer() == 55, "from the guest")
 	_check(host.get_packet().get_string_from_utf8() == "hi", "what the guest said")
+	host._on_message('{"t": "peer", "id": 66, "on": true}')
+	host._on_packet(RelayScript.frame(55, 0, RELIABLE, "bye".to_utf8_buffer()))
+	host._on_packet(RelayScript.frame(66, 0, RELIABLE, "still here".to_utf8_buffer()))
 	host._on_message('{"t": "peer", "id": 55, "on": false}')
 	_check(went == [55], "the guest leaves")
+	_check(
+		host.get_available_packet_count() == 1 and host.get_packet_peer() == 66,
+		"what it sent last goes with it, the others' stays"
+	)
+	_check(host.get_packet().get_string_from_utf8() == "still here", "untouched")
 	host._on_message("not json")
 	host._on_message('["a list"]')
 	_check(
@@ -146,7 +154,14 @@ func _test_with_the_relay() -> void:
 	guest.join(RELAY, host.code)
 	var both_in := func() -> bool:
 		return not came.is_empty() and guest.get_connection_status() == connected
-	_check(_wait([host, guest], both_in), "the guest gets in")
+	var got_in: bool = _wait([host, guest], both_in)
+	if guest.reason == "busy":
+		# The relay lets an address join only so often (joinsPerMinute in
+		# server/relay.mjs): many runs in a minute end up here.
+		print("relay busy with joins from this address: online tests skipped, retry in a minute")
+		host.close()
+		return
+	_check(got_in, "the guest gets in")
 	_check(came == [guest.get_unique_id()], "the host hears of the guest by its id")
 
 	host.set_target_peer(guest.get_unique_id())

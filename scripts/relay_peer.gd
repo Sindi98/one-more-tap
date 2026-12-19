@@ -267,7 +267,10 @@ func _on_message(text: String) -> void:
 					_guests.append(id)
 					peer_connected.emit(id)
 			elif id in _guests:
+				# What it sent just before leaving goes with it: the multiplayer
+				# API would read it from a peer it no longer knows, and log an error.
 				_guests.erase(id)
+				_inbox = _inbox.filter(func(p: Dictionary) -> bool: return p["peer"] != id)
 				peer_disconnected.emit(id)
 		"error":
 			reason = str(msg.get("reason", "bad"))

@@ -1,9 +1,10 @@
 extends SceneTree
 ## Headless tests for the buttons that act on press (mode picker, DAILY,
-## SOUND, the shop's tabs and cards): one touch presses them once. On a phone
-## Godot delivers a touch to a button twice, as the touch and as the left
-## click it emulates from it, so a toggle would switch on and straight back
-## off. Run from the project folder:
+## SOUND, the shop's tabs and cards): one touch presses them once, two quick
+## taps twice, even when both arrive in the same frame. On a phone Godot
+## delivers a touch to a button twice, as the touch and as the left click it
+## emulates from it, so a toggle would switch on and straight back off. Run
+## from the project folder:
 ##   godot --headless --path . --script res://tests/test_ui_press.gd
 ## Exit code 0 = all passed.
 
@@ -18,6 +19,7 @@ func _initialize() -> void:
 	await process_frame
 	await _test_helper()
 	await _test_hud()
+	await _test_shop()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -26,6 +28,17 @@ func _check(cond: bool, msg: String) -> void:
 	if not cond:
 		_fails += 1
 		print("FAIL ", msg)
+
+
+## Two whole taps parsed before a frame: what a phone sends during a hitch.
+func _double_tap_in_one_frame(at: Vector2) -> void:
+	for pressed in [true, false, true, false]:
+		var ev := InputEventScreenTouch.new()
+		ev.position = at
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+	await process_frame
+	await process_frame
 
 
 func _touch(at: Vector2) -> void:
@@ -72,6 +85,8 @@ func _test_helper() -> void:
 	_check(count[0] == 2, "a second touch presses again (got %d)" % count[0])
 	await _click(mid)
 	_check(count[0] == 3, "a mouse click presses once (got %d)" % count[0])
+	await _double_tap_in_one_frame(mid)
+	_check(count[0] == 5, "two taps in one frame press twice (got %d)" % count[0])
 	layer.queue_free()
 	await process_frame
 
@@ -94,6 +109,41 @@ func _test_hud() -> void:
 		var got: int = counts.get(case[0], 0)
 		_check(got == 1, "%s once per touch (got %d)" % [case[0], got])
 	await _touch(hud._mode_buttons["tower"].get_global_rect().get_center())
-	_check(counts.get("mode_pressed", 0) == 1, "a mode once per touch (got %d)" % counts.get("mode_pressed", 0))
+	var modes: int = counts.get("mode_pressed", 0)
+	_check(modes == 1, "a mode once per touch (got %d)" % modes)
+	# Two quick taps on SOUND: off and back on, even in the same frame.
+	await _double_tap_in_one_frame(hud._mute.get_global_rect().get_center())
+	var mutes: int = counts.get("mute_pressed", 0)
+	_check(mutes == 3, "two taps on SOUND in one frame press it twice (got %d)" % mutes)
 	hud.queue_free()
+	await process_frame
+
+
+## The shop: a tab and a card each picked once per touch (each pick shows its
+## look on the game behind: look_previewed).
+func _test_shop() -> void:
+	var shop := Shop.new()
+	root.add_child(shop)
+	var hud: Hud = load("res://scripts/hud.gd").new()
+	root.add_child(hud)
+	await process_frame
+	var panel: ShopPanel = hud.shop_panel
+	panel.setup(shop, {"zigzag": 0, "tower": 0, "runner": 0})
+	hud.show_overlay(panel)
+	panel.open("colors")
+	await process_frame
+	await process_frame
+	var picks := []
+	panel.look_previewed.connect(func(id: String) -> void: picks.append(id))
+	await _touch(panel._tabs["ball"].get_global_rect().get_center())
+	_check(panel._tab == "ball", "the tab opens")
+	_check(picks.size() == 1, "a tab once per touch (got %d)" % picks.size())
+	await process_frame  # the new cards take their place in the grid
+	var ids: Array = panel._cards.keys()
+	var card: Button = panel._cards[ids[1]]
+	picks.clear()
+	await _touch(card.get_global_rect().get_center())
+	_check(picks == [ids[1]], "a card once per touch (got %s)" % [picks])
+	hud.queue_free()
+	shop.queue_free()
 	await process_frame
