@@ -1,6 +1,6 @@
 # INTRUSO: progetto della nuova modalità
 
-Stato: **da approvare**. Dove una scelta l'ha fatta il proprietario del gioco è scritto *(deciso da te)*; dove l'ho fatta io, *(mia scelta)*, con il motivo. Tutto il resto è lasciato a chi costruisce (sezione 10).
+Stato: **approvato** il 19 dicembre 2026; le modifiche fatte durante la costruzione sono nella storia del file. Dove una scelta l'ha fatta il proprietario del gioco è scritto *(deciso da te)*; dove l'ho fatta io, *(mia scelta)*, con il motivo. Tutto il resto è lasciato a chi costruisce (sezione 10).
 
 ## 1. Cos'è e perché
 

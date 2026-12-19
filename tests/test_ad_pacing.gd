@@ -62,7 +62,7 @@ func _test_rewarded_resets() -> void:
 
 ## The AdMob plugin writes these into the Android manifest and the iOS
 ## Info.plist as they are. Left empty, the Android build starts no ads at all
-## (no CONTINUE video, no RECHARGE) and the iPhone one closes at launch. Until
+## (no CONTINUE video, no REFILL) and the iPhone one closes at launch. Until
 ## the real ones go in, they are Google's test IDs. Not saved at all, the
 ## plugin uses the test IDs by itself.
 func _test_app_ids() -> void:

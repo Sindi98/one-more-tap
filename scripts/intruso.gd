@@ -12,9 +12,11 @@ extends RunRules
 ## screen.
 ##
 ## The 24 trains are always the same kind, train by train (BLUEPRINT): four
-## blocks of six, harder and worth more block after block. The seed picks only
-## the shapes, the values, the lengths and where the intruder sits, so every
-## test is as hard as any other and the daily one is the same on every phone.
+## blocks of six, harder and worth more block after block. The seed picks the
+## details: shapes and values, the attribute a pattern drives where the family
+## allows two, the lengths inside the block's range, which train of a block has
+## no intruder and where the intruder sits. So every test has the same
+## structure, and the daily one is the same on every phone.
 
 signal judged(index: int, result: String, right: bool)
 signal finished(iq: int)
