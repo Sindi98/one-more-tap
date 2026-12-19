@@ -16,6 +16,7 @@ func _initialize() -> void:
 	await process_frame
 	await _test_pause_hides_wagons()
 	await _test_geometry()
+	await _test_ring_only_during_the_test()
 	await _test_draws_without_errors()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -73,6 +74,25 @@ func _test_geometry() -> void:
 	var tall: Vector2 = view.camera_target(Vector2(720, 1560), false)
 	_check(absf(view.ring_world().y - (tall.y - 780.0) - 0.72 * 1560.0) < 0.5, "also on a taller screen")
 	_check(view.ball_position() == view.ring_world(), "sparks in the ring while a train comes")
+	await _free(view)
+
+
+## The ring is drawn only while the test runs: on the start screen and the
+## result it would sit under the hearts and the RETRY button.
+func _test_ring_only_during_the_test() -> void:
+	var rules = IntrusoScript.new(720.0, 7)
+	var view = _view(rules)
+	_check(not view.shows_ring(), "no ring on the start screen")
+	rules.start()
+	_check(view.shows_ring(), "the ring while the test runs")
+	view.paused = true
+	_check(view.shows_ring(), "the ring stays in a pause (only the wagons hide)")
+	view.paused = false
+	rules.phase = IntrusoScript.Phase.DONE
+	_check(not view.shows_ring(), "no ring under the result")
+	# the word of a feedback goes beside the train, not over the answer
+	var word: Vector2 = view.word_position()
+	_check(word.x < view.ring_world().x - IntrusoScript.WAGON * rules.unit, "the feedback word sits left of the train")
 	await _free(view)
 
 

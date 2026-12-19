@@ -476,16 +476,16 @@ func _on_scored(score: int) -> void:
 ## where it happened and a soft sound, no shake (the next train is coming).
 func _on_judged(_index: int, result: String, right: bool) -> void:
 	var at: Vector2 = views[mode].ball_position()
-	var above := Vector2(0.0, -34.0 * run.unit)
+	var word: Vector2 = (views[mode] as IntrusoView).word_position()  # beside the train
 	if right:
 		var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
 		fx.burst(at, 8, neon, 0.8)
-		fx.float_text(tr("RIGHT"), at + above, neon)
+		fx.float_text(tr("RIGHT"), word, neon)
 		sfx.perfect((run as Intruso).streak)
 		_vibrate(10)
 	else:
 		fx.burst(at, 6, ModeView.HOT, 0.6)
-		fx.float_text(tr(RESULT_WORDS.get(result, "RESULT_WRONG")), at + above, ModeView.HOT)
+		fx.float_text(tr(RESULT_WORDS.get(result, "RESULT_WRONG")), word, ModeView.HOT)
 		sfx.wrong()
 		_vibrate(20)
 

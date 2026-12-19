@@ -37,6 +37,18 @@ func shows_wagons() -> bool:
 	return rules != null and rules.started and not paused and rules.phase != Intruso.Phase.DONE
 
 
+## The ring and its rails only while the test runs: on the start screen and
+## the result they would sit under the hearts and the buttons.
+func shows_ring() -> bool:
+	return rules != null and rules.started and rules.phase != Intruso.Phase.DONE
+
+
+## Where the word of a feedback goes: beside the train, so it never covers
+## the intruder and its ghost.
+func word_position() -> Vector2:
+	return ring_world() + Vector2(-Intruso.WAGON * 2.8 * rules.unit, -Intruso.PITCH * 0.5 * rules.unit)
+
+
 func camera_target(view: Vector2, _after_fall: bool) -> Vector2:
 	return ring_world() - Vector2(0.0, view.y * (RING_SCREEN_Y - 0.5))
 
@@ -67,6 +79,8 @@ func _draw() -> void:
 	var h := hue / 360.0
 	var neon := Color.from_hsv(h, 0.78, 1.0)
 	draw_rect(view_rect.grow(64.0), Color.from_hsv(h, 0.6, 0.04))
+	if not shows_ring():
+		return
 	_draw_lines(neon)
 	_draw_ring(neon)
 	if not shows_wagons():

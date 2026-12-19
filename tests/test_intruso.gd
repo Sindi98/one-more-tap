@@ -278,10 +278,11 @@ func _test_never_revives() -> void:
 
 
 func _test_iq_curve() -> void:
-	_check(IntrusoScript.iq_for(0.0) == 70 and IntrusoScript.iq_for(0.25) == 70, "70 up to 0.25")
-	_check(IntrusoScript.iq_for(0.55) == 100, "100 at 0.55")
-	_check(IntrusoScript.iq_for(0.80) == 120, "120 at 0.80")
-	_check(IntrusoScript.iq_for(1.0) == 145, "145 at 1.0")
+	_check(IntrusoScript.iq_for(0.0) == 70, "70 at nothing right")
+	for point in IntrusoScript.IQ_CURVE:
+		_check(IntrusoScript.iq_for(point[0]) == roundi(point[1]), "%d at %.2f" % [point[1], point[0]])
+	_check(IntrusoScript.iq_for(1.0) == 145, "145 at all right")
+	_check(IntrusoScript.iq_for(10.0 / 60.0) == 70, "never tapping (10 of 60) is 70")
 	var last := 0
 	for i in 101:
 		var iq: int = IntrusoScript.iq_for(i / 100.0)

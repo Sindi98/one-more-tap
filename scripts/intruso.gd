@@ -38,8 +38,9 @@ const GAP_TIME := 0.5
 const IQ_MIN := 70
 const IQ_MAX := 145
 ## Share of the points (right answers, weighted) -> IQ, straight between the
-## points. Starting values: tuned in play (see the README).
-const IQ_CURVE := [[0.25, 70.0], [0.55, 100.0], [0.80, 120.0], [1.0, 145.0]]
+## points. 100 is where a simulated first-timer lands on average (wrong 15%,
+## 35%, 55%, 70% of the time in blocks 1-4): tune it again with real players.
+const IQ_CURVE := [[0.25, 70.0], [0.47, 100.0], [0.80, 120.0], [1.0, 145.0]]
 const RIGHT := ["hit", "pass"]
 ## The kind of each of the 24 trains, the same in every test.
 const BLUEPRINT := [

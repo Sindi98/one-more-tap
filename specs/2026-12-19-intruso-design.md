@@ -100,7 +100,7 @@ Tutto quello che segue vive nella classe delle regole (`Intruso`, sezione 7.1): 
 
 ### 5.1 Il treno, l'anello, la nebbia
 
-- Ogni vagone è un riquadro di circa 40 unità con circa 14 unità di spazio tra un vagone e l'altro, quindi un **passo** di circa 54 unità (circa 100 pixel su 720).
+- Ogni vagone è un riquadro di circa 40 unità con circa 10 unità di spazio tra un vagone e l'altro, quindi un **passo** di 50 unità (circa 92 pixel su 720). Con la nebbia a 300 unità si vedono 6 vagoni sopra l'anello: abbastanza perché negli schemi di periodo 6 l'intruso possa stare anche nel secondo periodo con due testimoni in vista.
 - L'anello è fisso. Il treno scende a velocità costante durante quel treno.
 - **La nebbia rende la sfida uguale su ogni schermo.** I vagoni compaiono a una distanza fissa sopra l'anello, misurata in unità di progetto (circa 300 unità), con una breve dissolvenza. Così il tempo per leggere è lo stesso su uno schermo alto 1280 o 1560 pixel: i telefoni più alti vedono più sfondo, non più treno.
 - Le posizioni e i tempi sono calcolati dalle regole in unità, mai dall'altezza dello schermo. È la vista che mette l'anello al 72% dello schermo e la nebbia sopra.
@@ -209,7 +209,7 @@ Ordine di difficoltà delle famiglie: COSTANTE, ALTERNANZA, CICLO di 3, CICLO di
 | Grezzo | QI |
 |---|---|
 | 0,25 o meno | 70 (circa il caso: chi non tocca mai prende sempre 10 su 60, cioè 0,17) |
-| 0,55 | 100 (chi fa il test per la prima volta, in media: da verificare nelle prove) |
+| 0,47 | 100 (chi fa il test per la prima volta, in media: tarato su un giocatore simulato, che sbaglia il 15%, 35%, 55% e 70% dei treni nei blocchi 1-4; da verificare con persone vere) |
 | 0,80 | 120 |
 | 1,00 | 145 |
 
