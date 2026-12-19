@@ -236,3 +236,15 @@ BAND_BELOW,BELOW AVERAGE,SOTTO LA MEDIA,BAJO LA MEDIA,ABAIXO DA MÉDIA,UNTER DEM
 BAND_AVERAGE,AVERAGE,NELLA MEDIA,EN LA MEDIA,NA MÉDIA,IM SCHNITT,DANS LA MOYENNE
 BAND_ABOVE,ABOVE AVERAGE,SOPRA LA MEDIA,SOBRE LA MEDIA,ACIMA DA MÉDIA,ÜBER DEM SCHNITT,AU-DESSUS DE LA MOYENNE
 BAND_HIGH,VERY HIGH,MOLTO ALTO,MUY ALTO,MUITO ALTO,SEHR HOCH,TRÈS ÉLEVÉ
+DAILY_ON_INTRUSO,"The same 24 trains for everyone, today only.
+Only your first try counts!","Stessi 24 treni per tutti, solo oggi.
+Conta solo la prima prova!","Los mismos 24 trenes para todos, solo hoy.
+¡Solo cuenta tu primer intento!","Os mesmos 24 trens para todos, só hoje.
+Só a primeira tentativa conta!","Dieselben 24 Züge für alle, nur heute.
+Nur dein erster Versuch zählt!","Les mêmes 24 trains pour tous, aujourd'hui.
+Seul ton premier essai compte !"
+DAILY_IQ,TODAY'S IQ %d,QI DI OGGI %d,CI DE HOY %d,QI DE HOJE %d,IQ HEUTE %d,QI DU JOUR %d
+DAILY_DONE_IQ,TODAY'S IQ %d · other tries don't count,QI DI OGGI %d · le altre prove non contano,CI DE HOY %d · los demás intentos no cuentan,QI DE HOJE %d · as outras tentativas não contam,IQ HEUTE %d · weitere Versuche zählen nicht,QI DU JOUR %d · les autres essais ne comptent pas
+DAILY_USED,Today's try is used,Prova di oggi già usata,El intento de hoy ya está usado,A tentativa de hoje já foi usada,Der heutige Versuch ist verbraucht,L'essai du jour est déjà utilisé
+DAILY_COUNTED,YOUR IQ TODAY,IL TUO QI DI OGGI,TU CI DE HOY,SEU QI DE HOJE,DEIN IQ HEUTE,TON QI DU JOUR
+DAILY_PRACTICE,PRACTICE · DOESN'T COUNT,PROVA LIBERA · NON CONTA,PRÁCTICA · NO CUENTA,TREINO · NÃO CONTA,ÜBUNG · ZÄHLT NICHT,ENTRAÎNEMENT · NE COMPTE PAS

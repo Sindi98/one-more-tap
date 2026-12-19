@@ -64,6 +64,9 @@ var _preview := {}  ## kind -> look picked in the shop, shown until it closes
 var _shop_from := State.READY  ## where the shop was opened, to go back there
 var _sharing := false  ## the picture of the run is being drawn
 var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a random track
+## The run counts for the daily challenge: false for a retry in the modes
+## where only the first attempt of the day counts (Daily.FIRST_ONLY).
+var _run_counts := true
 
 @onready var camera: Camera2D = $Camera2D
 @onready var views := {"zigzag": $World, "tower": $Tower, "runner": $Runner, "intruso": $Intruso}
@@ -284,6 +287,13 @@ func _start_run() -> void:
 			_set_state(State.NO_LIVES)
 			hud.show_no_lives(ads.rewarded_ready())
 			return
+	_run_counts = true
+	var first_only := _run_day >= 0 and mode in Daily.FIRST_ONLY
+	if first_only:
+		# Used as soon as it starts: quitting halfway, after seeing answers,
+		# must not give a new first attempt.
+		_run_counts = daily.start_attempt(mode, _run_day)
+	if lives_on or first_only:
 		_save()
 	run.start()
 	_set_state(State.PLAYING)
@@ -302,7 +312,14 @@ func _show_over() -> void:
 	var value := _result()
 	_unlocked_looks.clear()
 	_best_before = best[mode]
-	if _run_day >= 0:
+	if _run_day >= 0 and _is_test():
+		# Today's INTRUSO counts once. The first attempt is a test seen for the
+		# first time, so its IQ is a record like any other; a retry is practice.
+		_new_record = false
+		if _run_counts and daily.record_first(mode, _run_day, value) and value > best[mode]:
+			_new_record = true
+			best[mode] = value
+	elif _run_day >= 0:
 		# The daily challenge has a best of the day of its own: the records,
 		# and the looks they unlock, are for random tracks.
 		_new_record = daily.record(mode, _run_day, value)
@@ -378,7 +395,9 @@ func _result() -> int:
 
 ## INTRUSO in the daily challenge: whether this attempt counts (see Daily).
 func _result_note() -> String:
-	return ""
+	if _run_day < 0:
+		return ""
+	return "daily" if _run_counts else "practice"
 
 
 ## Leaving INTRUSO's result: the interstitial, if one is due, comes now, after
@@ -729,7 +748,17 @@ func _on_daily_pressed() -> void:
 	daily_on = not daily_on
 	_set_mode(mode)
 	if daily_on:
-		hud.show_start(_shown_best(), tr("DAILY_ON"))
+		hud.show_start(_shown_best(), _daily_notice())
+
+
+## What turning the daily challenge on says, for this mode and today.
+func _daily_notice() -> String:
+	if not mode in Daily.FIRST_ONLY:
+		return tr("DAILY_ON")
+	if not daily.attempted_today(mode):
+		return tr("DAILY_ON_INTRUSO")
+	var today := daily.best_of(mode)
+	return tr("DAILY_DONE_IQ") % today if today > 0 else tr("DAILY_USED")
 
 
 ## The record shown with the mode: the best of today in the daily challenge.

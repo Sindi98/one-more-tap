@@ -172,7 +172,8 @@ func show_start(best: int, notice := "") -> void:
 	var first := tr("DAILY_FIRST") if _daily > 0 else tr("FIRST_RECORD")
 	_start_best.text = "%s  %d" % [tr(_best_key()), best] if best > 0 else first
 	if _mode == "intruso":
-		_start_best.text = tr("BEST_IQ") % best if best > 0 else tr("FIRST_IQ")
+		var key := "DAILY_IQ" if _daily > 0 else "BEST_IQ"
+		_start_best.text = tr(key) % best if best > 0 else tr("FIRST_IQ")
 	_set_panel(_start)
 	_top.visible = false
 	if not notice.is_empty():

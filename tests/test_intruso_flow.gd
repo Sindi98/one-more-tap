@@ -22,6 +22,9 @@ func _initialize() -> void:
 	await _test_plays_to_the_end()
 	await _test_result_is_not_thrown_away()
 	await _test_record_and_clamp()
+	await _test_resume_tap_is_not_an_answer()
+	await _test_daily_first_attempt_counts()
+	await _test_daily_attempt_survives_restart()
 	_restore_save()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -31,6 +34,12 @@ func _check(cond: bool, msg: String) -> void:
 	if not cond:
 		_fails += 1
 		print("FAIL ", msg)
+
+
+## A first launch: no save at all.
+func _fresh() -> void:
+	if FileAccess.file_exists(SAVE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 
 
 func _put_save_aside() -> void:
@@ -155,4 +164,91 @@ func _test_record_and_clamp() -> void:
 	cfg.save(SAVE)
 	game = await _game()
 	_check(game.best["intruso"] == 0, "an IQ out of 70-145 in the save is dropped")
+	await _drop(game)
+
+
+func _intruso(game) -> void:
+	if game.mode != "intruso":
+		game._on_mode_pressed("intruso")
+
+
+func _never(_game) -> void:
+	pass
+
+
+## The tap that resumes from a pause is not an answer.
+func _test_resume_tap_is_not_an_answer() -> void:
+	var game = await _game()
+	_intruso(game)
+	game._press()
+	var judged := []
+	game.run.judged.connect(func(i: int, _r: String, _ok: bool) -> void: judged.append(i))
+	_run(game, _never, func() -> bool: return game.run.in_ring() >= 1)
+	game._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	game._process(DT)
+	_check(game.state == game.State.PAUSED and game.views["intruso"].paused, "paused, the wagons hidden")
+	game._press()
+	_check(game.state == game.State.PLAYING, "the tap resumes")
+	game._process(DT)
+	_check(not game.views["intruso"].paused, "the wagons show again")
+	_check(judged.is_empty() and game.run.train().result == "", "the resuming tap answered nothing")
+	await _drop(game)
+
+
+func _trains(run) -> Array:
+	var out := []
+	for t in run.trains:
+		var w := []
+		for x in t.wagons:
+			w.append([x.shape, x.dir, x.dots, x.filled])
+		out.append([t.intruder, w])
+	return out
+
+
+## Today's INTRUSO counts once: the first attempt is today's IQ (and may be a
+## record), a retry plays the same 24 trains as practice and records nothing.
+func _test_daily_first_attempt_counts() -> void:
+	_fresh()
+	var game = await _game()
+	_intruso(game)
+	game._on_daily_pressed()
+	_check(game.daily_on and game.hud._start_rules.text == tr("DAILY_ON_INTRUSO"), "the daily notice for INTRUSO")
+	var today := _trains(game.run)
+	game._press()
+	_run(game, _oracle, func() -> bool: return game.state == game.State.OVER)
+	_check(game.hud._note.visible and game.hud._note.text == tr("DAILY_COUNTED"), "the first attempt counts")
+	_check(game.daily.best_of("intruso") == 145, "today's IQ is 145")
+	_check(game.best["intruso"] == 145, "and it is the best IQ too")
+	game._state_time = 1.1
+	game._on_retry_pressed()
+	_check(_trains(game.run) == today, "a retry plays the same 24 trains")
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	_check(game.hud._note.text == tr("DAILY_PRACTICE"), "a retry is practice")
+	_check(game.daily.best_of("intruso") == 145 and game.best["intruso"] == 145, "and records nothing")
+	game._state_time = 1.1
+	game._on_menu_pressed()
+	_check(game.hud._start_best.text == tr("DAILY_IQ") % 145, "the start screen shows today's IQ")
+	await _drop(game)
+
+
+## The app killed in the middle of today's test: the attempt is used anyway,
+## or the answers seen so far would make a free second first attempt.
+func _test_daily_attempt_survives_restart() -> void:
+	_fresh()
+	var game = await _game()
+	_intruso(game)
+	game._on_daily_pressed()
+	game._press()
+	_run(game, _oracle, func() -> bool: return game.run.current >= 3)
+	await _drop(game)  # killed: no result, no save at the end
+	game = await _game()
+	_check(game.daily.attempted_today("intruso"), "today's attempt is used")
+	_intruso(game)
+	if not game.daily_on:
+		game._on_daily_pressed()
+	_check(game.hud._start_rules.text == tr("DAILY_USED"), "the start screen says so")
+	game._press()
+	_run(game, _oracle, func() -> bool: return game.state == game.State.OVER)
+	_check(game.hud._note.text == tr("DAILY_PRACTICE"), "the next one is practice")
+	_check(game.daily.best_of("intruso") == 0 and game.best["intruso"] == 0, "and records nothing")
 	await _drop(game)
