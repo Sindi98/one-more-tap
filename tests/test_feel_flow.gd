@@ -44,6 +44,9 @@ func _initialize() -> void:
 	await _test_intruso_band_sounds()
 	await _test_score_counts_up()
 	await _test_record_sparks_behind_the_line()
+	await _test_record_after_a_continue_sounds()
+	await _test_record_pop_shows_after_the_count()
+	await _test_second_tap_on_the_pause_corner_resumes()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -430,6 +433,7 @@ func _test_first_score_is_not_a_triumph() -> void:
 	var game = await _game()
 	_end_run(game, 3)
 	_check(game.state == game.State.OVER and game._new_record, "a first run sets the record")
+	await _count_out(game)
 	var on := _sounding(game)
 	_check(game.sfx._milestone in on and not game.sfx._record in on, "with the light sound, not the jingle")
 	await _drop(game)
@@ -453,7 +457,8 @@ func _test_beaten_record_sounds_after_the_ad() -> void:
 	_check(game.state == game.State.AD and fake.held_done.is_valid(), "an interstitial is up")
 	_check(not game.sfx._record in _sounding(game), "no jingle under the ad")
 	fake.held_done.call()
-	_check(game.state == game.State.OVER and game.sfx._record in _sounding(game), "the jingle with the panel, after the ad")
+	await _count_out(game)
+	_check(game.state == game.State.OVER and game.sfx._record in _sounding(game), "the jingle with the panel and its count, after the ad")
 	await _drop(game)
 
 
@@ -515,8 +520,7 @@ func _test_record_sparks_behind_the_line() -> void:
 	var game = await _game()
 	game.best["zigzag"] = 2
 	_end_run(game, 9)
-	for i in 3:
-		await process_frame
+	await _count_out(game)
 	var size: Vector2 = game.get_viewport_rect().size
 	var origin: Vector2 = game.camera.get_screen_center_position() - size * 0.5
 	var line: Vector2 = game.hud.record_center()
@@ -526,5 +530,94 @@ func _test_record_sparks_behind_the_line() -> void:
 			near += 1
 	_check(line.y > 100.0, "the record line is laid out (at %s)" % line)
 	_check(near >= 10, "the record's sparks start behind its line (%d near it)" % near)
+	await _drop(game)
+
+
+# --- from the final review ---------------------------------------------------------
+
+
+## Real frames: the tweens and the panel's layout run, as on a phone.
+func _real_frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+## Until the game over's score has counted up, and the frames after it: the
+## record's sound, pop and sparks come then.
+func _count_out(game) -> void:
+	for i in 60:
+		await process_frame
+		if game.hud.count_done():
+			break
+	await _real_frames(3)
+
+
+## A continue is when a record tends to fall: the second game over of the same
+## run gets its count, its pop and its jingle too.
+func _test_record_after_a_continue_sounds() -> void:
+	_remove_saves()
+	var game = await _game()
+	game.best["zigzag"] = 30
+	game.shop.inventory.tokens = 3
+	_end_run(game, 20)
+	await _real_frames(30)
+	game._state_time = 1.0
+	game._on_continue_pressed()
+	_check(game.state == game.State.REVIVE, "a token continues")
+	game._state_time = 1.0
+	game._press()
+	for p in game.sfx._players:
+		p.stop()
+	_run(game, _never, func() -> bool: return game.state == game.State.DYING)
+	game.run.score = 45
+	_run(game, _never, func() -> bool: return game.state != game.State.DYING)
+	_check(game.state == game.State.OVER and game._beat_best, "45 beats 30 after the continue")
+	_check(game.hud._final.text != "45", "the score counts up again (shows %s at first)" % game.hud._final.text)
+	var heard := false
+	for i in 40:
+		await process_frame
+		heard = heard or game.sfx._record in _sounding(game)
+	_check(heard, "and the record jingle plays")
+	await _drop(game)
+
+
+## The count changed the score's size every frame, the panel re-sorted, and
+## the pop's scale was reset before it was drawn. The pop comes after the
+## count, as the design says, and the jingle with it.
+func _test_record_pop_shows_after_the_count() -> void:
+	_remove_saves()
+	var game = await _game()
+	game.best["zigzag"] = 2
+	_end_run(game, 137)
+	var biggest := 0.0
+	var early := false
+	for i in 50:
+		await process_frame
+		biggest = maxf(biggest, game.hud._record.scale.x)
+		if game.sfx._record in _sounding(game) and not game.hud.count_done():
+			early = true
+	_check(biggest >= 1.1, "NEW RECORD pops where it can be seen (largest scale %.2f)" % biggest)
+	_check(not early, "its jingle waits for the count")
+	var r: Control = game.hud._record
+	_check(absf(r.pivot_offset.x - r.size.x * 0.5) < 1.0, "it grows from its middle (pivot %.0f of %.0f)" % [r.pivot_offset.x, r.size.x])
+	await _drop(game)
+
+
+## The pause button sits where PRIVACY is on the menus: tapping that corner
+## again, to resume, opened the privacy page in the browser.
+func _test_second_tap_on_the_pause_corner_resumes() -> void:
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	root.size = Vector2i(720, 1280)
+	await process_frame
+	var game = await _game()
+	var privacy := [0]
+	game.hud.privacy_pressed.connect(func() -> void: privacy[0] += 1)
+	game._press()
+	var at: Vector2 = game.hud._pause_button.get_global_rect().get_center()
+	await _touch(at)
+	_check(game.state == game.State.PAUSED, "the pause button pauses")
+	await _touch(at)
+	_check(privacy[0] == 0, "a second tap there does not open the privacy page")
+	_check(game.state == game.State.COUNTDOWN, "it resumes, like a tap anywhere on the pause screen (state %d)" % game.state)
 	await _drop(game)
 

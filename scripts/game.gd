@@ -518,7 +518,14 @@ func _show_over_panel() -> void:
 		first
 	)
 	if first:
-		_end_sound(run.score)
+		# The pop and its sound come once the score has counted up (and the
+		# panel stopped re-sorting, which would reset the pop's scale).
+		var r := run
+		hud.after_count(
+			func() -> void:
+				if state == State.OVER and run == r:
+					_end_sound(r.score)
+		)
 
 
 ## The game over's sound, when its panel shows (after an interstitial, if one
@@ -811,6 +818,7 @@ func _on_rewarded_closed(earned: bool) -> void:
 
 
 func _revived() -> void:
+	_end_sounded = false  # the next game over is a new end: its count, pop and sound
 	views[mode].revive()
 	_vibrate(20)
 	_set_state(State.REVIVE)

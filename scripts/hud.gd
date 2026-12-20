@@ -325,6 +325,14 @@ func count_done() -> bool:
 	return _final_tween == null or not _final_tween.is_running()
 
 
+## Calls `then` once the score has counted up (at once if it has).
+func after_count(then: Callable) -> void:
+	if count_done():
+		then.call()
+	else:
+		_final_tween.finished.connect(then, CONNECT_ONE_SHOT)
+
+
 ## NEW RECORD pops: big when it beat an earlier best, smaller for a first score.
 func record_pop(big: bool) -> void:
 	_record.pivot_offset = _record.size * 0.5
@@ -972,7 +980,9 @@ func _set_panel(panel: Control) -> void:
 	for p in [_start, _over, _pause, _revive, _no_lives, _count, shop_panel, lobby_panel]:
 		p.visible = p == panel
 	_pause_button.visible = false  # show_playing and show_revive show it
-	_privacy.visible = panel == _start or panel == _over or panel == _pause
+	# Not on the pause screen: PRIVACY's corner is where the pause button was,
+	# and a second tap there, to resume, would open the privacy page.
+	_privacy.visible = panel == _start or panel == _over
 	# SOUND shows in a run too, over the game: there it takes no extra touches.
 	_on_menu = panel in [_start, _over, _pause, _no_lives]
 	_mute.margins = _mute_margins if _on_menu else Vector4.ZERO
