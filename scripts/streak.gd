@@ -1,6 +1,8 @@
 class_name Streak
 extends RefCounted
-## Days in a row the game was opened. DINO opens on the third day, for good.
+## Days in a row the game was opened. It used to open DINO on the third day;
+## DINO is open from the first launch now, and the count (and its "unlocked"
+## flag, still saved as [streak] dino) is kept for the daily challenge to use.
 ## Pure logic: the caller passes the day, so it is testable headless.
 
 const DAYS_TO_UNLOCK := 3

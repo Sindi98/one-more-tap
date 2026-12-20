@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless tests for the shop rules: catalogue, what the player owns, tokens,
-## saving, and the days in a row that open DINO. Run from the project folder:
+## saving, and the days in a row (counted; they no longer open DINO). Run from the project folder:
 ##   godot --headless --path . --script res://tests/test_shop.gd
 ## Exit code 0 = all passed.
 
