@@ -75,7 +75,7 @@ La modalità si sceglie con i pulsanti in basso nella schermata iniziale; dal ga
 - I bot si possono battere: si spostano più piano di un dito (colpiscono forte solo da vicino), decidono qualche volta al secondo e vedono il disco con un attimo di ritardo. Nelle schermate delle lobby giocano tra loro sul tavolo dietro.
 - Niente annunci, vite o record in AIR HOCKEY. Nella versione web c'è solo ONLINE (il browser non apre connessioni in rete locale); senza relay il pulsante rimanda all'app.
 
-**Come funziona la rete** (`scripts/net.gd`): in WI-FI chi crea la lobby apre una partita ENet (porta UDP 47610) e ogni secondo la annuncia in broadcast (porta UDP 47611), così gli altri la vedono nell'elenco. ONLINE tutti si collegano al relay con un WebSocket (`scripts/relay_peer.gd`), che passa i pacchetti tra l'host e gli ospiti: il resto del codice non vede differenze. In entrambi i casi il telefono dell'host fa girare la partita vera e manda 30 aggiornamenti al secondo; gli altri mandano solo dove hanno il dito e intanto simulano la partita da sé, così la propria racchetta e i colpi rispondono subito, e le correzioni dell'host vengono ammorbidite. Il codice di una lobby WI-FI contiene gli ultimi due numeri dell'indirizzo dell'host e un controllo contro gli errori di battitura; i primi due li aggiunge il telefono di chi entra. Su Android il preset ha già il permesso `CHANGE_WIFI_MULTICAST_STATE`, che serve a ricevere gli annunci; su iPhone vedi [PUBBLICAZIONE.md](PUBBLICAZIONE.md#5-app-store-ios). Dimensioni del tavolo, velocità e bot sono costanti in cima a `scripts/hockey.gd`; l'indirizzo del relay è `RELAY_URL` in cima a `scripts/net.gd` (vuoto: le build di debug usano un relay avviato sul computer con `npm start` in `server/`).
+**Come funziona la rete** (`scripts/net.gd`): in WI-FI chi crea la lobby apre una partita ENet (porta UDP 47610) e ogni secondo la annuncia in broadcast (porta UDP 47611), così gli altri la vedono nell'elenco. ONLINE tutti si collegano al relay con un WebSocket (`scripts/relay_peer.gd`), che passa i pacchetti tra l'host e gli ospiti: il resto del codice non vede differenze. In entrambi i casi il telefono dell'host fa girare la partita vera e manda 30 aggiornamenti al secondo; gli altri mandano solo dove hanno il dito e intanto simulano la partita da sé, così la propria racchetta e i colpi rispondono subito, e le correzioni dell'host vengono ammorbidite. Prima di ogni altro messaggio i due telefoni si dicono la versione (`AUTH_HELLO` in `net.gd`, con l'autenticazione di `SceneMultiplayer`): chi ha un'altra versione legge subito "Versione del gioco diversa", anche dopo un aggiornamento che cambia i messaggi. Quando cambia quello che i telefoni si dicono va aumentato `Lobby.PROTOCOL`. Il codice di una lobby WI-FI contiene gli ultimi due numeri dell'indirizzo dell'host e un controllo contro gli errori di battitura; i primi due li aggiunge il telefono di chi entra. Su Android il preset ha già il permesso `CHANGE_WIFI_MULTICAST_STATE`, che serve a ricevere gli annunci; su iPhone vedi [PUBBLICAZIONE.md](PUBBLICAZIONE.md#5-app-store-ios). Dimensioni del tavolo, velocità e bot sono costanti in cima a `scripts/hockey.gd`; l'indirizzo del relay è `RELAY_URL` in cima a `scripts/net.gd` (vuoto: le build di debug usano un relay avviato sul computer con `npm start` in `server/`).
 
 ## Acquisti in-app
 
@@ -209,6 +209,7 @@ I due plugin (licenza MIT) sono già nel progetto, con i file nativi per Android
 | `tests/test_hockey.gd` | Test headless delle regole di AIR HOCKEY |
 | `tests/test_lobby.gd` | Test headless delle lobby, dei codici e degli annunci in rete |
 | `tests/test_relay_peer.gd` | Test headless del collegamento al relay; con il relay avviato, anche la prova completa |
+| `tests/test_net.gd` | Due telefoni nello stesso test: la stessa versione entra, un'altra versione (`tests/other_version_net.gd`) sente "versione diversa", in WI-FI e, col relay avviato, online |
 | `server/` | Il relay per AIR HOCKEY via Internet (Node.js), con i suoi test, il Dockerfile e la guida per metterlo online |
 | `tests/test_ad_pacing.gd` | Test headless della frequenza degli annunci |
 | `tests/test_lives.gd` | Test headless delle vite |
@@ -236,6 +237,7 @@ godot --headless --path . --script res://tests/test_runner.gd
 godot --headless --path . --script res://tests/test_hockey.gd
 godot --headless --path . --script res://tests/test_lobby.gd
 godot --headless --path . --script res://tests/test_relay_peer.gd
+godot --headless --path . --script res://tests/test_net.gd
 godot --headless --path . --script res://tests/test_ad_pacing.gd
 godot --headless --path . --script res://tests/test_lives.gd
 godot --headless --path . --script res://tests/test_save_file.gd

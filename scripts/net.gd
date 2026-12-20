@@ -41,11 +41,21 @@ const BEACON_RETRY := 5.0  ## seconds before trying again when a beacon can't go
 const RELAY_URL := ""
 const RELAY_LOCAL := "ws://127.0.0.1:47620"
 const ONLINE_TIMEOUT := 45.0  ## seconds: a relay on a free plan may need waking up
+## The first thing two phones say, before any network call: the guest
+## "omt-net <protocol>", the host "ok" or "version". Calls are matched by the
+## list of them, which an update can change, so the version is checked before
+## any call is made. Never change these words: every version must understand
+## them.
+const AUTH_HELLO := "omt-net "
+const AUTH_OK := "ok"
+const AUTH_VERSION := "version"
+const AUTH_TIMEOUT := 3.0  ## seconds for a phone to say who it is, then it is let go
 
 var lobby := Lobby.new()
 var found := {}  ## ip -> what its beacon says (see Lobby.parse_beacon) and "seen"
 var player_name := "?"
 var playing := false  ## a match is on
+var protocol := Lobby.PROTOCOL  ## what this phone speaks (tests play another version with it)
 
 var _hosting := false
 var _in_lobby := false
@@ -59,6 +69,12 @@ var _retired: MultiplayerPeer  ## a connection just let go, kept until the next 
 
 
 func _ready() -> void:
+	var api := multiplayer as SceneMultiplayer
+	if api:
+		api.auth_callback = _on_auth
+		api.auth_timeout = AUTH_TIMEOUT
+		api.peer_authenticating.connect(_on_authenticating)
+		api.peer_authentication_failed.connect(_on_authentication_failed)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
@@ -354,6 +370,43 @@ func _rpc_end(winner: int, last: PackedFloat32Array) -> void:
 
 
 # --- connection --------------------------------------------------------------
+
+
+## A phone is there, not yet in: the guest says which version it is.
+func _on_authenticating(id: int) -> void:
+	if not _hosting:
+		_send_auth(id, AUTH_HELLO + str(protocol))
+
+
+func _on_auth(id: int, data: PackedByteArray) -> void:
+	var said := data.get_string_from_utf8()
+	var api := multiplayer as SceneMultiplayer
+	if _hosting:
+		if said == AUTH_HELLO + str(protocol):
+			_send_auth(id, AUTH_OK)
+			api.complete_auth(id)
+		else:
+			# The guest goes on hearing it; if it can't, AUTH_TIMEOUT lets it go.
+			_send_auth(id, AUTH_VERSION)
+	elif said == AUTH_OK:
+		api.complete_auth(id)
+	elif said == AUTH_VERSION:
+		_close()
+		left.emit("version")
+
+
+## The other phone never said who it is: a version from before this check,
+## or a connection that broke on the way.
+func _on_authentication_failed(_id: int) -> void:
+	if not _hosting and _connecting > 0.0:
+		var why := _relay_reason("failed")
+		_close()
+		left.emit(why)
+
+
+func _send_auth(id: int, text: String) -> void:
+	(multiplayer as SceneMultiplayer).send_auth(id, text.to_utf8_buffer())
+
 
 
 func _on_connected() -> void:
