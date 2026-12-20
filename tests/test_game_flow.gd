@@ -484,7 +484,7 @@ func _test_dino_daily_on_day_one() -> void:
 func _old_save(days: int, best_runner: int) -> void:
 	_remove_saves()
 	var cfg := ConfigFile.new()
-	cfg.set_value("streak", "last_day", Streak.day_number(Time.get_date_dict_from_system()))
+	cfg.set_value("streak", "last_day", Daily.day_number(Time.get_date_dict_from_system()))
 	cfg.set_value("streak", "days", days)
 	cfg.set_value("streak", "dino", false)
 	cfg.set_value("settings", "mode", "runner")

@@ -6,7 +6,6 @@ extends SceneTree
 
 const CatalogScript := preload("res://scripts/catalog.gd")
 const InventoryScript := preload("res://scripts/inventory.gd")
-const StreakScript := preload("res://scripts/streak.gd")
 
 const NO_RECORDS := {"zigzag": 0, "tower": 0, "runner": 0}
 
@@ -22,9 +21,6 @@ func _init() -> void:
 	_test_token_packs_credited_once()
 	_test_wearing()
 	_test_inventory_save_roundtrip()
-	_test_streak_three_days_in_a_row()
-	_test_streak_gaps_and_clock()
-	_test_day_numbers()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -209,47 +205,3 @@ func _test_inventory_save_roundtrip() -> void:
 	_check(empty.tokens == 0 and empty.owned.is_empty(), "a first launch owns nothing")
 	_check(empty.wearing["colors"] == "neon", "and wears the defaults")
 
-
-func _test_streak_three_days_in_a_row() -> void:
-	var s = StreakScript.new()
-	_check(s.days_left() == StreakScript.DAYS_TO_UNLOCK, "three days to go at first")
-	_check(not s.visit(100), "day 1")
-	_check(not s.visit(100), "day 1 again")
-	_check(s.days == 1 and s.days_left() == 2, "opening twice a day counts once")
-	_check(not s.visit(101), "day 2")
-	_check(s.visit(102), "day 3 unlocks DINO")
-	_check(s.unlocked and s.days_left() == 0, "open")
-	_check(not s.visit(103), "unlocks only once")
-	var cfg := ConfigFile.new()
-	s.save_to(cfg)
-	var back = StreakScript.new()
-	back.load_from(cfg)
-	_check(back.unlocked and back.last_day == 103 and back.days == 4, "saved")
-
-
-func _test_streak_gaps_and_clock() -> void:
-	var s = StreakScript.new()
-	s.visit(10)
-	s.visit(11)
-	s.visit(13)  # skipped a day
-	_check(s.days == 1 and not s.unlocked, "a missed day starts again")
-	s.visit(12)  # clock set back
-	_check(s.days == 1 and s.last_day == 13, "a clock going back changes nothing")
-	s.visit(14)
-	_check(s.visit(15), "three new days in a row unlock")
-	s.visit(30)
-	_check(s.unlocked, "once open, DINO stays open")
-	var fresh = StreakScript.new()
-	fresh.load_from(ConfigFile.new())
-	_check(fresh.last_day == -1 and fresh.days == 0 and not fresh.unlocked, "nothing saved yet")
-
-
-func _test_day_numbers() -> void:
-	var d1: int = StreakScript.day_number({"year": 2026, "month": 10, "day": 31})
-	var d2: int = StreakScript.day_number({"year": 2026, "month": 11, "day": 1})
-	var d3: int = StreakScript.day_number({"year": 2027, "month": 1, "day": 1})
-	_check(d2 == d1 + 1, "next day across a month")
-	_check(d3 == d1 + 62, "and across a year")
-	_check(
-		StreakScript.day_number({"year": 1970, "month": 1, "day": 2, "weekday": 5}) == 1, "day one"
-	)

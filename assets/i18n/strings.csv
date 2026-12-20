@@ -245,3 +245,12 @@ CARD_RIDDLE,FIND THE ODD ONE?,TROVI L'INTRUSO?,¿VES EL INTRUSO?,ACHA O INTRUSO?
 CARD_IQ_NOTE,Game estimate,Stima di gioco,Estimación de juego,Estimativa de jogo,Schätzung im Spiel,Estimation de jeu
 SHARE_TEXT_INTRUSO,I got IQ %d in ODD ONE on One More Tap (a game estimate). Can you find the odd one? %s,Ho fatto QI %d a INTRUSO su One More Tap (stima di gioco). Trovi l'intruso? %s,Saqué CI %d en INTRUSO en One More Tap (estimación de juego). ¿Encuentras el intruso? %s,Fiz QI %d no INTRUSO no One More Tap (estimativa de jogo). Acha o intruso? %s,"Ich habe IQ %d in ANDERS bei One More Tap (Schätzung im Spiel). Siehst du, was anders ist? %s",J'ai fait QI %d à INTRUS sur One More Tap (estimation de jeu). Tu trouves l'intrus ? %s
 DAILY_SHARE_TEXT_INTRUSO,Daily challenge #%d on One More Tap: IQ %d in ODD ONE. Can you beat it? %s,Sfida del giorno #%d su One More Tap: QI %d a INTRUSO. Riesci a fare meglio? %s,Reto del día #%d en One More Tap: CI %d en INTRUSO. ¿Lo superas? %s,Desafio do dia #%d no One More Tap: QI %d no INTRUSO. Consegue superar? %s,Tages-Challenge #%d in One More Tap: IQ %d in ANDERS. Schaffst du mehr? %s,Défi du jour #%d sur One More Tap : QI %d à INTRUS. Tu fais mieux ? %s
+STREAK_DAYS,%d DAYS IN A ROW,%d GIORNI DI FILA,%d DÍAS SEGUIDOS,%d DIAS SEGUIDOS,%d TAGE IN FOLGE,%d JOURS D'AFFILÉE
+DAILY_IQ_TODAY,TODAY'S IQ %d,QI DI OGGI %d,CI DE HOY %d,QI DE HOJE %d,IQ HEUTE %d,QI DU JOUR %d
+STREAK_DAYS_SHORT,%d DAYS,%d GIORNI,%d DÍAS,%d DIAS,%d TAGE,%d JOURS
+NEXT_CHALLENGE_H,New challenge in %d h,Nuova sfida tra %d h,Nuevo reto en %d h,Novo desafio em %d h,Neue Tages-Challenge in %d Std.,Nouveau défi dans %d h
+NEXT_CHALLENGE_MIN,New challenge in %d min,Nuova sfida tra %d min,Nuevo reto en %d min,Novo desafio em %d min,Neue Tages-Challenge in %d Min.,Nouveau défi dans %d min
+NEXT_CHALLENGE_READY,New challenge ready,Nuova sfida pronta,Nuevo reto listo,Novo desafio pronto,Neue Tages-Challenge bereit,Nouveau défi prêt
+STREAK_DAYS_LINE,%d days in a row,%d giorni di fila,%d días seguidos,%d dias seguidos,%d Tage in Folge,%d jours d'affilée
+STREAK_MILESTONE,%d DAYS IN A ROW!,%d GIORNI DI FILA!,¡%d DÍAS SEGUIDOS!,%d DIAS SEGUIDOS!,%d TAGE IN FOLGE!,%d JOURS D'AFFILÉE !
+STREAK_SHARE,%d days in a row.,%d giorni di fila.,%d días seguidos.,%d dias seguidos.,%d Tage in Folge.,%d jours d'affilée.

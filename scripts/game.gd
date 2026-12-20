@@ -61,14 +61,16 @@ var sound := Sound.ON
 var vibrate_on := true  ## VIBRATION on the menus
 var lives := Lives.new()
 var lives_on := false  ## only where ads run: the lost lives come back with a video
-var streak := Streak.new()
 var reviews := ReviewPacing.new()
 var daily := Daily.new()
 var daily_on := false  ## the start screen plays the daily challenge, not a random track
 
 var _state_time := 0.0
 var _new_record := false  ## the run just lost set a new record
+var day_shift := 0  ## added to the phone's day: tests move the date with it
 var tip_high_seen := false  ## the first high bird's DON'T JUMP has been shown and met: never again
+var _milestone := 0  ## days in a row to celebrate at the end of this run, 0 for none
+var _day_check := 0.0  ## seconds since the day was last compared with the phone's
 var _beat_best := false  ## and it beat an earlier best above 0 (not a first score)
 var _end_sounded := false  ## the game over's sound and pop played (not again back from the shop)
 var _best_before := 0  ## the record before that run (INTRUSO's result shows it on the scale)
@@ -155,6 +157,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_check_day(delta)  # real time, before the cap below
 	delta = minf(delta, 1.0 / 30.0)  # a hitch must never teleport the ball off the track
 	_frame += 1
 	if _back_asked >= 0 and _frame - _back_asked >= BACK_KEY_WAIT:
@@ -319,7 +322,7 @@ func _back(system: bool) -> void:
 		State.PLAYING, State.REVIVE, State.COUNTDOWN:
 			_pause()
 		State.PAUSED:
-			_set_mode(mode)  # the run is left; a fresh one waits on the start screen
+			_leave_paused_run()
 		State.OVER, State.NO_LIVES:
 			_on_menu_pressed()  # as MODES: waits the same moment after a fall or a result
 		State.SHOP:
@@ -351,7 +354,19 @@ func _on_resume_pressed() -> void:
 ## END RUN (END TEST), pressed twice: as Back twice, the run is left.
 func _on_end_pressed() -> void:
 	if state == State.PAUSED:
-		_set_mode(mode)
+		_leave_paused_run()
+
+
+## The run is left from the pause screen; a fresh one waits on the start
+## screen. A daily run left halfway has been played too, and a milestone it
+## reached shows there, since no game over will.
+func _leave_paused_run() -> void:
+	_daily_played()
+	var milestone := _milestone
+	_set_mode(mode)
+	if milestone > 0:
+		hud.show_start(_shown_best(), tr("STREAK_MILESTONE") % milestone)
+		sfx.record()
 
 
 ## Shows the mode's start screen with a fresh run behind it.
@@ -363,6 +378,7 @@ func _set_mode(m: String) -> void:
 	hud.set_mode(mode, _daily_number())
 	hud.set_best(0 if _is_test() else _shown_best())
 	hud.daily_used = daily_on and mode in Daily.FIRST_ONLY and daily.attempted_today(mode)
+	hud.daily_streak = daily.streak_now()
 	_new_run()
 	_set_state(State.READY)
 	hud.show_start(_shown_best())
@@ -399,6 +415,7 @@ func _new_run() -> void:
 	_reward_score = 0
 	_combo = 0
 	_end_sounded = false
+	_milestone = 0
 	views[mode].reset(run)
 	_cam = views[mode].camera_target(size, false)
 	hud.set_score(0)
@@ -408,6 +425,8 @@ func _new_run() -> void:
 
 
 func _start_run() -> void:
+	if daily_on and _run_day != daily.day:
+		_new_run()  # midnight came while away (shop, no lives, AIR HOCKEY): today's track
 	_life_spent = false
 	if lives_on:
 		if lives.use(_now()):
@@ -425,6 +444,8 @@ func _start_run() -> void:
 		# Used as soon as it starts: quitting halfway, after seeing answers,
 		# must not give a new first attempt.
 		_run_counts = daily.start_attempt(mode, _run_day)
+		if _run_counts:
+			_daily_played()  # the attempt is used: today's challenge is played
 	if lives_on or first_only:
 		_save()
 	run.start()
@@ -504,6 +525,7 @@ func _show_over_panel() -> void:
 		)
 		if first:
 			_end_sound(test.iq)
+		_show_daily_line()
 		return
 	hud.show_over(
 		run.score,
@@ -517,6 +539,7 @@ func _show_over_panel() -> void:
 		social.can_share(),
 		first
 	)
+	_show_daily_line()
 	if first:
 		# The pop and its sound come once the score has counted up (and the
 		# panel stopped re-sorting, which would reset the pop's scale).
@@ -533,20 +556,25 @@ func _show_over_panel() -> void:
 ## first score gets a smaller pop and a lighter sound. INTRUSO without a beaten
 ## best: a sound that fits the IQ's band.
 func _end_sound(value: int) -> void:
+	# A milestone of the days in a row: the record sound is the end's only
+	# sound, and the line says what it celebrates.
+	var milestone := _milestone > 0
 	if _is_test():
 		if _beat_best:
 			sfx.record()
 			if value >= 130:
 				sfx.sparkle()
+		elif milestone:
+			sfx.record()
 		else:
 			sfx.result(Intruso.band_for(value))
 		return
+	if milestone or _beat_best:
+		sfx.record()
+	elif _new_record:
+		sfx.milestone()
 	if not _new_record:
 		return
-	if _beat_best:
-		sfx.record()
-	else:
-		sfx.milestone()
 	hud.record_pop(_beat_best)
 	_record_burst(_beat_best)
 
@@ -759,6 +787,8 @@ func _on_died(_reason: String) -> void:
 		_life_spent = false
 	if run is Runner:
 		_update_high_bird_tip()  # hitting the labelled bird counts as meeting it
+	if not _is_test():
+		_daily_played()  # INTRUSO's day counted when its attempt started
 	_set_state(State.DYING)
 	views[mode].start_fall()
 	trauma.add(Feel.DEATH_TRAUMA)
@@ -1013,15 +1043,56 @@ func _update_high_bird_tip() -> void:
 			return
 
 
-## Days in a row are still counted (Streak), though they open nothing now:
-## every mode is open from the first launch.
+## A new day (at launch, on resume, at midnight): a new daily challenge.
 func _visit_today() -> void:
-	var today := Streak.day_number(Time.get_date_dict_from_system())
-	streak.visit(today)
-	if daily.visit(today) and daily_on and state == State.READY:
+	if daily.visit(_today()) and daily_on and state == State.READY:
 		_set_mode(mode)  # the track behind the start screen is today's
 	_save()
 	hud.set_mode(mode, _daily_number())
+	_show_daily_dot()
+
+
+## The phone's day, as a day number (plus day_shift).
+func _today() -> int:
+	return Daily.day_number(Time.get_date_dict_from_system()) + day_shift
+
+
+## About once a second: has midnight come with the app open?
+func _check_day(delta: float) -> void:
+	_day_check += delta
+	if _day_check < 1.0:
+		return
+	_day_check = 0.0
+	if _today() != daily.day:
+		_visit_today()
+	_show_daily_line()  # the hours left stay true while a daily game over is open
+
+
+## The daily game over's line: when the next challenge comes (or that it is
+## ready, once midnight has passed), and the days in a row.
+func _show_daily_line() -> void:
+	if state != State.OVER or _run_day < 0:
+		return
+	if _milestone > 0:
+		hud.show_daily_line(tr("STREAK_MILESTONE") % _milestone, true)
+		return
+	var left := Daily.seconds_to_midnight(Time.get_time_dict_from_system())
+	hud.show_daily_line(hud.next_challenge_text(left, daily.streak_now(), _run_day != daily.day))
+
+
+## A daily run ended, however it ended (or INTRUSO's attempt started): its day
+## is played. A milestone of the days in a row waits for the run's end.
+func _daily_played() -> void:
+	if _run_day < 0:
+		return
+	if daily.play(_run_day) and Daily.is_milestone(daily.streak):
+		_milestone = daily.streak
+	_save()
+	_show_daily_dot()
+
+
+func _show_daily_dot() -> void:
+	hud.set_daily_dot(not daily.played_today())
 
 
 ## A picture of the run for a friend, with the link to the game.
@@ -1044,13 +1115,16 @@ func _on_share_pressed() -> void:
 ## a daily retry, which counts for nothing, is shared as a plain test.
 func _share_text() -> String:
 	var mode_name := tr(Hud.MODE_NAMES[mode])
+	# The days in a row, from 2, go before the link of a daily that counts.
+	var days := daily.streak_now()
+	var link := (tr("STREAK_SHARE") % days + " " if days >= 2 else "") + Social.SITE_URL
 	if _is_test():
 		if _run_day >= 0 and _run_counts:
-			return tr("DAILY_SHARE_TEXT_INTRUSO") % [Daily.number(_run_day), _result(), Social.SITE_URL]
+			return tr("DAILY_SHARE_TEXT_INTRUSO") % [Daily.number(_run_day), _result(), link]
 		return tr("SHARE_TEXT_INTRUSO") % [_result(), Social.SITE_URL]
 	if _run_day >= 0:
 		var number := Daily.number(_run_day)
-		return tr("DAILY_SHARE_TEXT") % [number, _result(), mode_name, Social.SITE_URL]
+		return tr("DAILY_SHARE_TEXT") % [number, _result(), mode_name, link]
 	return tr("SHARE_TEXT") % [_result(), mode_name, Social.SITE_URL]
 
 
@@ -1146,7 +1220,6 @@ func _load_save() -> void:
 			int(cfg.get_value("review", "asks", 0)),
 			float(cfg.get_value("review", "last_ask", 0.0))
 		)
-		streak.load_from(cfg)
 		daily.load_from(cfg, MODES.keys())
 		shop.inventory.load_from(cfg, best)
 		var player_name := str(cfg.get_value("hockey", "name", ""))
@@ -1168,7 +1241,6 @@ func _save() -> void:
 	cfg.set_value("review", "runs", reviews.runs)
 	cfg.set_value("review", "asks", reviews.asks)
 	cfg.set_value("review", "last_ask", reviews.last_ask)
-	streak.save_to(cfg)
 	daily.save_to(cfg)
 	shop.inventory.save_to(cfg)
 	cfg.set_value("hockey", "name", hockey.player_name)

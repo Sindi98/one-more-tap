@@ -35,6 +35,9 @@ const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
 const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
 const COUNT_TIME := 0.25  ## seconds for the final score to count up
+const DAILY_DOT := 14  ## the dot on DAILY, in units
+const START_LINE_W := 720.0  ## the start screen's record line may be this wide at most
+const DAILY_LINE_UP := 86.0  ## the daily game over's line sits this far above MODES/SHARE's bottom
 const MIN_TOUCH := 96.0  ## a button's touch area, at least: 48 dp on a 360 dp phone (720 units)
 
 ## Game modes, in the order of the picker, with their translation keys. Every
@@ -72,6 +75,7 @@ const REASONS := {
 
 var shop_panel: ShopPanel  ## Main listens to it and fills it
 ## Set by Main: today's INTRUSO attempt is used, so the start screen says so.
+var daily_streak := 0  ## days in a row of dailies, shown with DAILY on from 2
 var daily_used := false
 var lobby_panel: LobbyPanel  ## HockeyGame listens to it and fills it
 
@@ -104,6 +108,8 @@ var _lives_views: Array[LivesView] = []  ## start, game over and no lives panels
 var _styles_row: HBoxContainer
 var _styles: Button
 var _daily_button: Button
+var _daily_dot: Panel  ## on DAILY while today's challenge has not been played
+var _daily_dot_style: StyleBoxFlat
 var _hockey: Button
 var _notice_tween: Tween
 var _over: Control
@@ -123,6 +129,7 @@ var _continue_hint: Label
 var _retry: Button
 var _tap_hint: Label
 var _menu_row: HBoxContainer
+var _daily_line: Label  ## the daily game over: when the next challenge comes, the days in a row
 var _menu: Button
 var _share: Button
 var _pause: Control
@@ -192,11 +199,17 @@ func _ready() -> void:
 func show_start(best: int, notice := "") -> void:
 	var first := tr("DAILY_FIRST") if _daily > 0 else tr("FIRST_RECORD")
 	_start_best.text = "%s  %d" % [tr(_best_key()), best] if best > 0 else first
+	var counted := _daily > 0 and daily_streak >= 2
 	if _mode == "intruso":
 		if _daily > 0 and daily_used:
-			_start_best.text = tr("DAILY_DONE_IQ") % best if best > 0 else tr("DAILY_USED")
+			# With the count, "other tries don't count" would not fit the
+			# screen: it stays in the DAILY notice and on the result.
+			var done := tr("DAILY_IQ_TODAY") if counted else tr("DAILY_DONE_IQ")
+			_start_best.text = done % best if best > 0 else tr("DAILY_USED")
 		else:
 			_start_best.text = tr("BEST_IQ") % best if best > 0 else tr("FIRST_IQ")
+	if counted:
+		_start_best.text = with_count(_start_best.text, daily_streak)
 	_set_panel(_start)
 	_top.visible = false
 	if not notice.is_empty():
@@ -288,6 +301,7 @@ func show_over(
 	var reasons: Dictionary = REASONS[_mode]
 	var r: Array = reasons.get(reason, reasons["late"])
 	_set_result_mode(false)
+	hide_daily_line()  # the game shows it again for a daily run
 	_reason.text = tr(r[0])
 	_reason_sub.text = tr(r[1])
 	_final.text = _format(score)
@@ -361,6 +375,7 @@ func show_result(
 	iq: int, best_before: int, new_record: bool, correct: int, note: String, can_share: bool
 ) -> void:
 	_set_result_mode(true)
+	hide_daily_line()  # the game shows it again for a daily run
 	_reason.text = tr("IQ_TITLE")
 	_reason_sub.text = tr("BAND_" + Intruso.band_for(iq).to_upper())
 	_final.text = str(iq)
@@ -637,6 +652,7 @@ func _build_start() -> void:
 	_styles_row.add_child(_styles)
 	_daily_button = UiKit.pad_button("", Vector2(MODE_BUTTON_W, 72))
 	UiKit.on_press(_daily_button, func() -> void: daily_pressed.emit())
+	_build_daily_dot()
 	_style_daily()
 	_styles_row.add_child(_daily_button)
 	_hockey = UiKit.pad_button(tr("MODE_HOCKEY"), Vector2(MODE_BUTTON_W, 72))
@@ -737,6 +753,12 @@ func _build_over() -> void:
 	_share.pressed.connect(func() -> void: share_pressed.emit())
 	UiKit.style_button(_share, _display, 26, MUTED)
 	_menu_row.add_child(_share)
+
+	# Above MODES/SHARE, outside the results: clear of where the run was lost.
+	_daily_line = UiKit.label("", _body, 24, MUTED)
+	_over.add_child(_daily_line)
+	_daily_line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_daily_line.visible = false
 
 
 func _build_pause() -> void:
@@ -891,6 +913,7 @@ func _layout(inset: Vector4) -> void:
 	_place_bottom(_modes, 44.0 + inset.w + banner)
 	_place_bottom(_styles_row, 44.0 + 84.0 + 22.0 + inset.w + banner)
 	_place_bottom(_menu_row, 44.0 + inset.w)
+	_place_bottom(_daily_line, 44.0 + inset.w + DAILY_LINE_UP)
 	_place_bottom(_no_lives_menu_row, 44.0 + inset.w)
 	_place_bottom(shop_panel.bottom, 44.0 + inset.w)
 	_place_bottom(lobby_panel.bottom, 44.0 + inset.w)
@@ -1024,6 +1047,70 @@ func _style_daily() -> void:
 		UiKit.style_picker({"daily": _daily_button}, "daily", _display, 28, _neon)
 	else:
 		UiKit.style_button(_daily_button, _display, 28, _neon)
+	# The theme colour on the outlined button, dark on the filled one.
+	_daily_dot_style.bg_color = UiKit.SHADE if _daily > 0 else _neon
+
+
+## A dot drawn at DAILY's top right (the fonts have no ●): it takes no touch
+## and does not change the button's size.
+func _build_daily_dot() -> void:
+	_daily_dot = Panel.new()
+	_daily_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_daily_dot_style = StyleBoxFlat.new()
+	_daily_dot_style.set_corner_radius_all(DAILY_DOT / 2)
+	_daily_dot.add_theme_stylebox_override("panel", _daily_dot_style)
+	_daily_dot.anchor_left = 1.0
+	_daily_dot.anchor_right = 1.0
+	_daily_dot.offset_left = -DAILY_DOT - 10.0
+	_daily_dot.offset_right = -10.0
+	_daily_dot.offset_top = 10.0
+	_daily_dot.offset_bottom = 10.0 + DAILY_DOT
+	_daily_button.add_child(_daily_dot)
+
+
+## A start line with the days in a row after it: "· 4 DAYS IN A ROW", or the
+## short "· 4 DAYS" where the whole line would not fit the screen (the label
+## does not wrap).
+func with_count(line: String, days: int) -> String:
+	var full := line + " · " + tr("STREAK_DAYS") % days
+	var ls := _start_best.label_settings
+	var width := ls.font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, ls.font_size).x
+	if width + ls.outline_size <= START_LINE_W:
+		return full
+	return line + " · " + tr("STREAK_DAYS_SHORT") % days
+
+
+## The daily game over's line: when the next challenge comes (or that it has
+## come, once the day moved on), then the days in a row from 2.
+func next_challenge_text(seconds_left: int, streak: int, ready: bool) -> String:
+	var text: String
+	if ready:
+		text = tr("NEXT_CHALLENGE_READY")
+	elif seconds_left >= 3600:
+		@warning_ignore("integer_division")
+		text = tr("NEXT_CHALLENGE_H") % (seconds_left / 3600)
+	else:
+		text = tr("NEXT_CHALLENGE_MIN") % maxi(1, ceili(seconds_left / 60.0))
+	if streak >= 2:
+		text += " · " + tr("STREAK_DAYS_LINE") % streak
+	return text
+
+
+## The line on the daily game over (and INTRUSO's daily result); in the theme
+## colour for a milestone.
+func show_daily_line(text: String, highlight := false) -> void:
+	_daily_line.text = text
+	_daily_line.label_settings.font_color = _neon if highlight else MUTED
+	_daily_line.visible = true
+
+
+func hide_daily_line() -> void:
+	_daily_line.visible = false
+
+
+## Shows the dot while today's challenge waits to be played.
+func set_daily_dot(on: bool) -> void:
+	_daily_dot.visible = on
 
 
 func _lives_view() -> LivesView:
