@@ -67,7 +67,10 @@ var daily_on := false  ## the start screen plays the daily challenge, not a rand
 
 var _state_time := 0.0
 var _new_record := false  ## the run just lost set a new record
+var day_shift := 0  ## added to the phone's day: tests move the date with it
 var tip_high_seen := false  ## the first high bird's DON'T JUMP has been shown and met: never again
+var _milestone := 0  ## days in a row to celebrate at the end of this run, 0 for none
+var _day_check := 0.0  ## seconds since the day was last compared with the phone's
 var _beat_best := false  ## and it beat an earlier best above 0 (not a first score)
 var _end_sounded := false  ## the game over's sound and pop played (not again back from the shop)
 var _best_before := 0  ## the record before that run (INTRUSO's result shows it on the scale)
@@ -154,6 +157,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_check_day(delta)  # real time, before the cap below
 	delta = minf(delta, 1.0 / 30.0)  # a hitch must never teleport the ball off the track
 	_frame += 1
 	if _back_asked >= 0 and _frame - _back_asked >= BACK_KEY_WAIT:
@@ -318,6 +322,7 @@ func _back(system: bool) -> void:
 		State.PLAYING, State.REVIVE, State.COUNTDOWN:
 			_pause()
 		State.PAUSED:
+			_daily_played()  # a daily run left halfway has been played too
 			_set_mode(mode)  # the run is left; a fresh one waits on the start screen
 		State.OVER, State.NO_LIVES:
 			_on_menu_pressed()  # as MODES: waits the same moment after a fall or a result
@@ -350,6 +355,7 @@ func _on_resume_pressed() -> void:
 ## END RUN (END TEST), pressed twice: as Back twice, the run is left.
 func _on_end_pressed() -> void:
 	if state == State.PAUSED:
+		_daily_played()
 		_set_mode(mode)
 
 
@@ -407,6 +413,8 @@ func _new_run() -> void:
 
 
 func _start_run() -> void:
+	if daily_on and _run_day != daily.day:
+		_new_run()  # midnight came while away (shop, no lives, AIR HOCKEY): today's track
 	_life_spent = false
 	if lives_on:
 		if lives.use(_now()):
@@ -424,6 +432,8 @@ func _start_run() -> void:
 		# Used as soon as it starts: quitting halfway, after seeing answers,
 		# must not give a new first attempt.
 		_run_counts = daily.start_attempt(mode, _run_day)
+		if _run_counts:
+			_daily_played()  # the attempt is used: today's challenge is played
 	if lives_on or first_only:
 		_save()
 	run.start()
@@ -758,6 +768,8 @@ func _on_died(_reason: String) -> void:
 		_life_spent = false
 	if run is Runner:
 		_update_high_bird_tip()  # hitting the labelled bird counts as meeting it
+	if not _is_test():
+		_daily_played()  # INTRUSO's day counted when its attempt started
 	_set_state(State.DYING)
 	views[mode].start_fall()
 	trauma.add(Feel.DEATH_TRAUMA)
@@ -1012,13 +1024,43 @@ func _update_high_bird_tip() -> void:
 			return
 
 
-## A new day (at launch, on resume): a new daily challenge.
+## A new day (at launch, on resume, at midnight): a new daily challenge.
 func _visit_today() -> void:
-	var today := Daily.day_number(Time.get_date_dict_from_system())
-	if daily.visit(today) and daily_on and state == State.READY:
+	if daily.visit(_today()) and daily_on and state == State.READY:
 		_set_mode(mode)  # the track behind the start screen is today's
 	_save()
 	hud.set_mode(mode, _daily_number())
+	_show_daily_dot()
+
+
+## The phone's day, as a day number (plus day_shift).
+func _today() -> int:
+	return Daily.day_number(Time.get_date_dict_from_system()) + day_shift
+
+
+## About once a second: has midnight come with the app open?
+func _check_day(delta: float) -> void:
+	_day_check += delta
+	if _day_check < 1.0:
+		return
+	_day_check = 0.0
+	if _today() != daily.day:
+		_visit_today()
+
+
+## A daily run ended, however it ended (or INTRUSO's attempt started): its day
+## is played. A milestone of the days in a row waits for the run's end.
+func _daily_played() -> void:
+	if _run_day < 0:
+		return
+	if daily.play(_run_day) and Daily.is_milestone(daily.streak):
+		_milestone = daily.streak
+	_save()
+	_show_daily_dot()
+
+
+func _show_daily_dot() -> void:
+	hud.set_daily_dot(not daily.played_today())
 
 
 ## A picture of the run for a friend, with the link to the game.

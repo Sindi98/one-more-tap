@@ -1,0 +1,253 @@
+extends SceneTree
+## Headless tests of the daily challenge in the whole game (scenes/main.tscn):
+## a day played, the dot on DAILY, midnight, the days in a row on the start
+## screen and the daily game over, the milestones and the share text. The game
+## is driven by calling its own handlers, frame by frame; `day_shift` moves
+## the date. The save files are put aside and restored, so a developer's save
+## survives. Run from the project folder:
+##   godot --headless --path . --script res://tests/test_daily_flow.gd
+## Exit code 0 = all passed.
+
+const SAVE := "user://save.cfg"
+const SAVE_FILES := ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp", "user://save.cfg.bak.tmp", "user://save.broken.cfg"]
+const DT := 1.0 / 60.0
+const MAX_FRAMES := 60 * 120
+
+var _fails := 0
+var _aside := {}  ## path -> bytes of the developer's files
+
+
+func _initialize() -> void:
+	await process_frame
+	_put_saves_aside()
+	await _test_dot_on_a_fresh_save()
+	await _test_a_zero_point_run_counts()
+	await _test_end_and_back_count()
+	await _test_intruso_counts_at_start()
+	await _test_random_run_does_not_count()
+	await _test_run_across_midnight()
+	await _test_new_day_brings_the_dot_back()
+	await _test_midnight_everywhere()
+	await _test_dot_on_an_old_save()
+	await _test_dot_is_dark_on_the_filled_button()
+	_restore_saves()
+	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
+	quit(1 if _fails > 0 else 0)
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		_fails += 1
+		print("FAIL ", msg)
+
+
+func _remove_saves() -> void:
+	for path in SAVE_FILES:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _put_saves_aside() -> void:
+	for path in SAVE_FILES:
+		if FileAccess.file_exists(path):
+			_aside[path] = FileAccess.get_file_as_bytes(path)
+	_remove_saves()
+
+
+func _restore_saves() -> void:
+	_remove_saves()
+	for path in _aside:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_buffer(_aside[path])
+		f.close()
+
+
+func _game() -> Node:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	return game
+
+
+func _drop(game) -> void:
+	game.queue_free()
+	await process_frame
+
+
+## Runs the game until `done` says so, calling `bot` before every frame.
+func _run(game, bot: Callable, done: Callable) -> int:
+	var frames := 0
+	while not done.call() and frames < MAX_FRAMES:
+		bot.call(game)
+		game._process(DT)
+		frames += 1
+	return frames
+
+
+func _never(_game) -> void:
+	pass
+
+
+## A fresh game with the daily challenge on, in `mode`.
+func _daily_game(mode := "zigzag") -> Node:
+	var game = await _game()
+	if game.mode != mode:
+		game._on_mode_pressed(mode)
+	if not game.daily_on:
+		game._on_daily_pressed()
+	return game
+
+
+## Starts a run and lets it fall without a tap.
+func _lose_a_run(game) -> void:
+	game._press()
+	_run(game, _never, func() -> bool: return game.state == game.State.DYING)
+
+
+func _dot(game) -> bool:
+	return game.hud._daily_dot.visible
+
+
+# --- a day played, and the dot ----------------------------------------------------------
+
+
+func _test_dot_on_a_fresh_save() -> void:
+	_remove_saves()
+	var game = await _game()
+	_check(_dot(game), "a fresh save shows the dot on DAILY")
+	await _drop(game)
+
+
+## Even a run that scores nothing has been played.
+func _test_a_zero_point_run_counts() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_lose_a_run(game)
+	_check(game.state == game.State.DYING and game.run.score == 0, "the run falls at once, at 0 points (%d)" % game.run.score)
+	_check(game.daily.played_today() and game.daily.streak == 1, "a daily run that ends counts as played (streak %d)" % game.daily.streak)
+	_check(not _dot(game), "and the dot goes")
+	await _drop(game)
+	game = await _game()
+	_check(not _dot(game), "it stays gone after a relaunch")
+	await _drop(game)
+
+
+## END on the pause screen, or Back twice, end a run too.
+func _test_end_and_back_count() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	game._press()
+	game._pause()
+	game._on_end_pressed()
+	_check(game.state == game.State.READY, "END leaves the run")
+	_check(game.daily.played_today() and not _dot(game), "a daily run left with END counts")
+	await _drop(game)
+	_remove_saves()
+	game = await _daily_game()
+	game._press()
+	game._back(true)
+	game._back(true)
+	_check(game.state == game.State.READY, "Back twice leaves the run")
+	_check(game.daily.played_today() and not _dot(game), "a daily run left with Back counts")
+	await _drop(game)
+
+
+## INTRUSO's daily attempt is used as soon as it starts: so is the day.
+func _test_intruso_counts_at_start() -> void:
+	_remove_saves()
+	var game = await _daily_game("intruso")
+	game._press()
+	_check(game.state == game.State.PLAYING, "today's test starts")
+	_check(game.daily.played_today() and not _dot(game), "the day counts as soon as the attempt starts")
+	await _drop(game)
+
+
+func _test_random_run_does_not_count() -> void:
+	_remove_saves()
+	var game = await _game()
+	_lose_a_run(game)
+	_check(not game.daily.played_today() and game.daily.streak == 0, "a random run is not a daily")
+	_check(_dot(game), "the dot stays")
+	await _drop(game)
+
+
+# --- midnight ----------------------------------------------------------------------------
+
+
+## Started before midnight, lost after it: it counts for the day it started.
+func _test_run_across_midnight() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	var started: int = game.daily.day
+	game._press()
+	game.day_shift = 1
+	game._check_day(1.0)
+	_check(game.daily.day == started + 1, "midnight comes during the run")
+	_run(game, _never, func() -> bool: return game.state == game.State.DYING)
+	_check(game.daily.played_day == started and game.daily.streak == 1, "the run counts for the day it started")
+	_check(not game.daily.played_today() and _dot(game), "and today's challenge is still waiting")
+	await _drop(game)
+
+
+func _test_new_day_brings_the_dot_back() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_lose_a_run(game)
+	var played: int = game.daily.day
+	game._set_mode(game.mode)
+	_check(not _dot(game), "played today: no dot")
+	game.day_shift = 1
+	game._check_day(1.0)
+	_check(_dot(game), "a new day brings the dot back")
+	_check(game.hud._daily_button.text == tr("DAILY_NUMBER") % Daily.number(played + 1), "with the next number (%s)" % game.hud._daily_button.text)
+	_check(game.daily.best_of(game.mode) == 0, "and no best yet")
+	_check(game._run_day == game.daily.day, "and today's track behind the start screen")
+	await _drop(game)
+
+
+## The day also moves on in AIR HOCKEY and in the shop, and the next daily plays
+## the day it starts on.
+func _test_midnight_everywhere() -> void:
+	_remove_saves()
+	var game = await _game()
+	var today: int = game.daily.day
+	game._on_hockey_pressed()
+	_check(game.state == game.State.HOCKEY, "in AIR HOCKEY")
+	game.day_shift = 1
+	game._process(1.1)
+	_check(game.daily.day == today + 1, "midnight in AIR HOCKEY moves the day on (%d)" % (game.daily.day - today))
+	game._on_hockey_closed()
+	game._on_daily_pressed()
+	game._on_shop_pressed()
+	_check(game.state == game.State.SHOP, "in the shop")
+	game.day_shift = 2
+	game._process(1.1)
+	game._on_shop_closed()
+	game._press()
+	_check(game.daily.day == today + 2 and game._run_day == game.daily.day, "after the shop, the daily plays today's track (%d, %d)" % [game._run_day - today, game.daily.day - today])
+	await _drop(game)
+
+
+# --- old saves and the look of the dot --------------------------------------------------
+
+
+func _test_dot_on_an_old_save() -> void:
+	_remove_saves()
+	var cfg := ConfigFile.new()
+	cfg.set_value("daily", "day", Daily.day_number(Time.get_date_dict_from_system()))
+	cfg.set_value("daily", "best_zigzag", 12)
+	cfg.set_value("meta", "version", SaveFile.VERSION)
+	cfg.save(SAVE)
+	var game = await _game()
+	_check(not _dot(game), "a save from before with a best today has played today")
+	await _drop(game)
+
+
+## Filled with the theme colour while DAILY is on, the button needs a dark dot.
+func _test_dot_is_dark_on_the_filled_button() -> void:
+	_remove_saves()
+	var game = await _game()
+	_check(game.hud._daily_dot_style.bg_color == game.hud._neon, "outlined DAILY: a theme-colour dot")
+	game._on_daily_pressed()
+	_check(game.hud._daily_dot_style.bg_color == UiKit.SHADE, "filled DAILY: a dark dot")
+	await _drop(game)

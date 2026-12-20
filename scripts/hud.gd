@@ -35,6 +35,7 @@ const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
 const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
 const COUNT_TIME := 0.25  ## seconds for the final score to count up
+const DAILY_DOT := 14  ## the dot on DAILY, in units
 const MIN_TOUCH := 96.0  ## a button's touch area, at least: 48 dp on a 360 dp phone (720 units)
 
 ## Game modes, in the order of the picker, with their translation keys. Every
@@ -104,6 +105,8 @@ var _lives_views: Array[LivesView] = []  ## start, game over and no lives panels
 var _styles_row: HBoxContainer
 var _styles: Button
 var _daily_button: Button
+var _daily_dot: Panel  ## on DAILY while today's challenge has not been played
+var _daily_dot_style: StyleBoxFlat
 var _hockey: Button
 var _notice_tween: Tween
 var _over: Control
@@ -637,6 +640,7 @@ func _build_start() -> void:
 	_styles_row.add_child(_styles)
 	_daily_button = UiKit.pad_button("", Vector2(MODE_BUTTON_W, 72))
 	UiKit.on_press(_daily_button, func() -> void: daily_pressed.emit())
+	_build_daily_dot()
 	_style_daily()
 	_styles_row.add_child(_daily_button)
 	_hockey = UiKit.pad_button(tr("MODE_HOCKEY"), Vector2(MODE_BUTTON_W, 72))
@@ -1024,6 +1028,30 @@ func _style_daily() -> void:
 		UiKit.style_picker({"daily": _daily_button}, "daily", _display, 28, _neon)
 	else:
 		UiKit.style_button(_daily_button, _display, 28, _neon)
+	# The theme colour on the outlined button, dark on the filled one.
+	_daily_dot_style.bg_color = UiKit.SHADE if _daily > 0 else _neon
+
+
+## A dot drawn at DAILY's top right (the fonts have no ●): it takes no touch
+## and does not change the button's size.
+func _build_daily_dot() -> void:
+	_daily_dot = Panel.new()
+	_daily_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_daily_dot_style = StyleBoxFlat.new()
+	_daily_dot_style.set_corner_radius_all(DAILY_DOT / 2)
+	_daily_dot.add_theme_stylebox_override("panel", _daily_dot_style)
+	_daily_dot.anchor_left = 1.0
+	_daily_dot.anchor_right = 1.0
+	_daily_dot.offset_left = -DAILY_DOT - 10.0
+	_daily_dot.offset_right = -10.0
+	_daily_dot.offset_top = 10.0
+	_daily_dot.offset_bottom = 10.0 + DAILY_DOT
+	_daily_button.add_child(_daily_dot)
+
+
+## Shows the dot while today's challenge waits to be played.
+func set_daily_dot(on: bool) -> void:
+	_daily_dot.visible = on
 
 
 func _lives_view() -> LivesView:
