@@ -97,7 +97,7 @@ func _test_hud() -> void:
 	var hud: Hud = load("res://scripts/hud.gd").new()
 	root.add_child(hud)
 	await process_frame
-	hud.set_mode("zigzag", {}, 0)
+	hud.set_mode("zigzag", 0)
 	hud.show_start(0)
 	await process_frame
 	var counts := {}
@@ -136,7 +136,7 @@ func _test_result_then_over_restores_panel() -> void:
 	var hud: Hud = load("res://scripts/hud.gd").new()
 	root.add_child(hud)
 	await process_frame
-	hud.set_mode("intruso", {}, 0)
+	hud.set_mode("intruso", 0)
 	hud.show_result(118, 0, true, 19, "", true)
 	await process_frame
 	_check(hud._iq_bar.visible and hud._disclaimer.visible, "result: IQ bar and disclaimer")
@@ -159,7 +159,7 @@ func _test_result_then_over_restores_panel() -> void:
 	await process_frame
 	await process_frame
 	_check(retries[0] == 1, "RETRY on release, once (got %d)" % retries[0])
-	hud.set_mode("zigzag", {}, 0)
+	hud.set_mode("zigzag", 0)
 	hud.show_over(5, 3, true, "late", "x", [], "video", 0, true)
 	await process_frame
 	_check(hud._reason.label_settings.font_color == Hud.HOT, "game over: the reason is red again")
