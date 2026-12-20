@@ -31,6 +31,7 @@ var _trail: Array[Vector2] = []  ## recent (distance, height) of the ball
 var _dying := false
 var _death_t := 0.0
 var _fall_pos := Vector2.ZERO
+var _flash := 0.0  ## seconds left of the white flash on the far lip of the hole (a streak step)
 var _fall_vel := Vector2.ZERO
 # Ramp mesh, rebuilt every frame: one triangle list per half of the tower.
 var _pts := PackedVector2Array()
@@ -51,6 +52,9 @@ func reset(rules: RunRules) -> void:
 	_trail.clear()
 	_dying = false
 	_death_t = 0.0
+	_hold = 0.0
+	_flash = 0.0
+	squash = Feel.Squash.new()
 	queue_redraw()
 
 
@@ -72,11 +76,13 @@ func start_fall() -> void:
 	_fall_pos = ball_position()
 	_fall_vel = Vector2(tower.speed * 0.3, -40.0 * tower.unit)
 	fx.burst(_fall_pos, 28, HOT, 1.5)
+	_start_hold()
 
 
 func revive() -> void:
 	_dying = false
 	_death_t = 0.0
+	_hold = 0.0
 	_trail.clear()
 	fx.burst(ball_position(), 18, Color.from_hsv(hue / 360.0, 0.78, 1.0), 1.2)
 
@@ -89,11 +95,18 @@ func tick(delta: float) -> void:
 		_trail.append(Vector2(tower.pos, tower.height))
 		if _trail.size() > TRAIL_LEN:
 			_trail.remove_at(0)
-	if _dying:
+	if _dying and not _tick_hold(delta):
 		_death_t += delta
 		_fall_vel.y += 1500.0 * tower.unit * delta
 		_fall_pos += _fall_vel * delta
+	_flash = maxf(0.0, _flash - delta)
+	squash.tick(delta)
 	queue_redraw()
+
+
+## A streak step: the far lip of the hole being jumped flashes white.
+func flash_reached(time := 0.1) -> void:
+	_flash = time
 
 
 ## The point of the ramp `p` px along it, `r` px from the axis, lifted by `lift`.
@@ -113,6 +126,13 @@ func _draw() -> void:
 	_draw_ramp(h, neon, false)
 	_draw_wall(h, neon)
 	_draw_ramp(h, neon, true)
+	if _flash > 0.0 and not _dying and tower.next < tower.holes.size():
+		var hole := tower.holes[tower.next]
+		var outer := _at(hole.end, _r_out)
+		var lip := PackedVector2Array([_at(hole.end, _r), outer, outer + Vector2(0.0, THICK * tower.unit)])
+		draw_polyline(lip, Color(1, 1, 1, _flash / 0.1), 4.0 * tower.unit, true)
+	if holding():
+		_draw_lit_lip()
 	if _dying:
 		_draw_miss_marker()
 	_draw_ball(neon)
@@ -292,12 +312,34 @@ func _draw_ball(neon: Color) -> void:
 
 	var pos := ball_position()
 	var alpha := 1.0
+	if holding():
+		BallLook.draw_ball(self, ball_look, _fall_pos, r * Feel.HOLD_SCALE, Color.WHITE, 1.0)
+		return
 	if _dying:
 		pos = _fall_pos
 		var t := clampf(_death_t / 0.7, 0.0, 1.0)
 		r *= 1.0 - t * 0.4
 		alpha = 1.0 - t * 0.8
+	elif squash.busy():
+		# Squashed around where it touches the ramp.
+		var contact := pos + Vector2(0.0, r)
+		draw_set_transform(contact, 0.0, squash.scale())
+		BallLook.draw_ball(self, ball_look, pos - contact, r, neon, alpha)
+		draw_set_transform(Vector2.ZERO)
+		return
 	BallLook.draw_ball(self, ball_look, pos, r, neon, alpha)
+
+
+## The near lip of the hole it fell in (or missed), lit for the moment the death
+## holds.
+func _draw_lit_lip() -> void:
+	if tower.miss < 0:
+		return
+	var u := tower.unit
+	var hole := tower.holes[tower.miss]
+	var outer := _at(hole.start, _r_out)
+	var lip := PackedVector2Array([_at(hole.start, _r), outer, outer + Vector2(0.0, THICK * u)])
+	draw_polyline(lip, Feel.alarm(hue), 4.0 * u, true)
 
 
 ## The missed hole's edges in red, a ring where the ball should have taken off

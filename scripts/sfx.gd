@@ -6,8 +6,19 @@ extends Node
 const MIX_RATE := 22050
 const PENTATONIC := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28]
 const C5 := 523.25
+const PERFECT_LOW_AMP := 0.34
+const PERFECT_HIGH_AMP := 0.24  ## about 3 dB under the first note
+const TOP_CYCLE := 5  ## past the top, the scale goes round its top five notes
 
-var muted := false
+const BUS := &"SFX"
+
+## Off with SOUND OFF only (not with EFFECTS ONLY): the SFX bus goes quiet.
+var muted := false:
+	set(value):
+		muted = value
+		var i := AudioServer.get_bus_index(BUS)
+		if i >= 0:
+			AudioServer.set_bus_mute(i, value)
 
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -21,12 +32,16 @@ var _buy: AudioStreamWAV
 var _hit: AudioStreamWAV
 var _goal: AudioStreamWAV
 var _wrong: AudioStreamWAV
+var _thud: AudioStreamWAV
+var _low: AudioStreamWAV
+var _rise: AudioStreamWAV
 var _perfect: Array[AudioStreamWAV] = []
 
 
 func _ready() -> void:
 	for _i in 6:
 		var p := AudioStreamPlayer.new()
+		p.bus = BUS
 		add_child(p)
 		_players.append(p)
 	_tick = _make([[330.0, 0.045]], "square", 0.16)
@@ -40,9 +55,15 @@ func _ready() -> void:
 	_buy = _make([[C5 * 2.0, 0.06], [C5 * 3.0, 0.16]], "triangle", 0.26)
 	_hit = _make([[620.0, 0.03]], "square", 0.15, 0.7)
 	_wrong = _make([[C5 * 0.75, 0.07], [C5 * 0.6, 0.13]], "triangle", 0.2)
+	_thud = _make([[150.0, 0.04]], "triangle", 0.12, 0.6)
+	_low = _make([[C5 * 0.5, 0.25]], "triangle", 0.14, 0.4)
+	_rise = _make([[C5, 0.07], [C5 * 1.26, 0.07], [C5 * 1.5, 0.14]], "triangle", 0.2)
 	_goal = _make([[C5, 0.07], [C5 * 1.5, 0.07], [C5 * 2.0, 0.2]], "square", 0.18)
-	for n in PENTATONIC:
-		_perfect.append(_make([[C5 * pow(2.0, n / 12.0), 0.13]], "triangle", 0.34))
+	# Quieter as the scale climbs, about 3 dB from bottom to top: higher notes
+	# sound louder, so each step stays as loud as the last.
+	for i in PENTATONIC.size():
+		var amp := lerpf(PERFECT_LOW_AMP, PERFECT_HIGH_AMP, float(i) / (PENTATONIC.size() - 1))
+		_perfect.append(_make([[C5 * pow(2.0, PENTATONIC[i] / 12.0), 0.13]], "triangle", amp))
 
 
 func tick() -> void:
@@ -50,11 +71,42 @@ func tick() -> void:
 
 
 func perfect(combo: int) -> void:
-	_play(_perfect[clampi(combo - 1, 0, _perfect.size() - 1)])
+	_play(_perfect[perfect_index(combo)])
+	if combo > PENTATONIC.size() and (combo - PENTATONIC.size()) % TOP_CYCLE == 0:
+		sparkle()  # each new turn of the top five notes
+
+
+## The note of a PERFECT at this combo: up the scale, then round its top five,
+## so a long streak keeps moving instead of holding the shrillest note.
+static func perfect_index(combo: int) -> int:
+	var top := PENTATONIC.size() - 1
+	if combo - 1 <= top:
+		return maxi(0, combo - 1)
+	return top - TOP_CYCLE + 1 + (combo - PENTATONIC.size() - 1) % TOP_CYCLE
 
 
 func jump() -> void:
 	_play(_jump)
+
+
+## INTRUSO's closing sound when no earlier best was beaten: it fits the band
+## (Intruso.band_for), so a low IQ never sounds like a triumph.
+func result(band: String) -> void:
+	match band:
+		"below":
+			_play(_low)  # soft and warm, not the sound of a mistake
+		"average":
+			milestone()
+		"above":
+			_play(_rise)
+		_:
+			_play(_rise)
+			sparkle()
+
+
+## TORRE and DINO: back down, soft and low.
+func thud() -> void:
+	_play(_thud)
 
 
 ## Every 100 points in DINO.

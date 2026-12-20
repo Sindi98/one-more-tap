@@ -101,7 +101,7 @@ func _test_plays_to_the_end() -> void:
 	var max_shake := [0.0]
 	var watch := func(g) -> void:
 		_oracle(g)
-		max_shake[0] = maxf(max_shake[0], g._shake)
+		max_shake[0] = maxf(max_shake[0], g.trauma.value)
 	_run(game, watch, func() -> bool: return game.run.current >= 1)
 	_check(game.hud._score.text == "2/24", "second train: 2/24 (got %s)" % game.hud._score.text)
 	_run(game, watch, func() -> bool: return game.state == game.State.OVER)
@@ -189,10 +189,12 @@ func _test_resume_tap_is_not_an_answer() -> void:
 	game._process(DT)
 	_check(game.state == game.State.PAUSED and game.views["intruso"].paused, "paused, the wagons hidden")
 	game._press()
-	_check(game.state == game.State.PLAYING, "the tap resumes")
+	_check(game.state == game.State.COUNTDOWN, "the tap starts the 3-2-1")
+	_run(game, func(g) -> void: g._press(), func() -> bool: return game.state == game.State.PLAYING)
+	_check(game.state == game.State.PLAYING, "then the test resumes")
 	game._process(DT)
 	_check(not game.views["intruso"].paused, "the wagons show again")
-	_check(judged.is_empty() and game.run.train().result == "", "the resuming tap answered nothing")
+	_check(judged.is_empty() and game.run.train().result == "", "the resuming tap, and the taps in the 3-2-1, answered nothing")
 	await _drop(game)
 
 

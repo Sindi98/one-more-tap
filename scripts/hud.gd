@@ -9,6 +9,7 @@ extends CanvasLayer
 signal retry_pressed
 signal continue_pressed
 signal mute_pressed
+signal vibrate_pressed  ## VIBRATION on the menus
 signal privacy_pressed
 signal consent_pressed
 signal mode_pressed(mode: String)
@@ -19,6 +20,9 @@ signal app_pressed  ## web version: go to the page with the store links
 signal shop_pressed  ## STILI on the start screen
 signal hockey_pressed  ## AIR HOCKEY on the start screen: its lobbies
 signal daily_pressed  ## DAILY on the start screen: today's track, or back to random ones
+signal pause_pressed  ## the pause button, in a run
+signal resume_pressed  ## RESUME on the pause screen
+signal end_pressed  ## END RUN (END TEST) on the pause screen, pressed twice
 
 const INK := UiKit.INK
 const MUTED := UiKit.MUTED
@@ -30,6 +34,8 @@ const MODE_BUTTON_W := 206.0
 const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
 const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
+const COUNT_TIME := 0.25  ## seconds for the final score to count up
+const MIN_TOUCH := 96.0  ## a button's touch area, at least: 48 dp on a 360 dp phone (720 units)
 
 ## Game modes, in the order of the picker, with their translation keys. Every
 ## text on screen is a key of assets/i18n/strings.csv, shown in the device's
@@ -85,7 +91,7 @@ var _top: VBoxContainer
 var _score: Label
 var _best: Label
 var _combo: Label
-var _mute: Button
+var _mute: PadButton
 var _start: Control
 var _start_box: VBoxContainer
 var _start_best: Label
@@ -122,6 +128,13 @@ var _menu: Button
 var _share: Button
 var _pause: Control
 var _pause_box: VBoxContainer
+var _pause_button: PadButton  ## top left, in a run only
+var _resume_button: PadButton
+var _end_button: PadButton
+var _end_until := 0  ## msec: END was pressed once, a second press before this ends the run
+var _count: Control  ## the 3-2-1 over the frozen run
+var _count_label: Label
+var _count_tween: Tween
 var _revive: Control
 var _revive_box: VBoxContainer
 var _no_lives: Control
@@ -129,12 +142,17 @@ var _no_lives_box: VBoxContainer
 var _refill: Button
 var _refill_hint: Label
 var _no_lives_menu_row: HBoxContainer
+var _no_lives_menu: PadButton
+var _mute_margins := Vector4.ZERO  ## SOUND's extra touch area, on the menus only
+var _vibrate_button: PadButton  ## under SOUND, on the menus only
+var _on_menu := false  ## a menu is up (start, game over, pause, no lives), not the game
 var _privacy: Button
 var _consent: Button
 var _consent_available := false
 var _app: Button
 var _card: ShareCard
 var _combo_tween: Tween
+var _final_tween: Tween
 var _score_tween: Tween
 
 
@@ -160,6 +178,8 @@ func _ready() -> void:
 	_root.add_child(lobby_panel)
 	_build_mute()
 	_build_privacy()
+	_build_pause_button()
+	_build_count()
 	_card = ShareCard.new(_display, _body, _body_bold)
 	add_child(_card)
 	_apply_safe_area()
@@ -187,16 +207,33 @@ func show_start(best: int, notice := "") -> void:
 func show_playing() -> void:
 	_set_panel(null)
 	_top.visible = true
+	_pause_button.visible = true
 
 
 func show_pause() -> void:
 	_set_panel(_pause)
+	_end_until = 0
+	_end_button.text = tr("END_TEST") if _mode == "intruso" else tr("END_RUN")
+
+
+## The 3-2-1 before a paused run goes on: the run frozen behind, the number big.
+func show_countdown(n: int) -> void:
+	_set_panel(_count)
+	_top.visible = true
+	_count_label.text = str(n)
+	_count_label.pivot_offset = _count_label.size * 0.5
+	if _count_tween:
+		_count_tween.kill()
+	_count_tween = create_tween()
+	var pt := _count_tween.tween_property(_count_label, "scale", Vector2.ONE, 0.25)
+	pt.from(Vector2(1.4, 1.4)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## After a rewarded video: the ball is back, waiting for a tap.
 func show_revive() -> void:
 	_set_panel(_revive)
 	_top.visible = false
+	_pause_button.visible = true
 
 
 ## Out of lives: watch a video, wait, or go back to the menu.
@@ -246,7 +283,8 @@ func show_over(
 	unlocked: PackedStringArray,
 	offer: String,
 	tokens: int,
-	can_share: bool
+	can_share: bool,
+	animate := true
 ) -> void:
 	var reasons: Dictionary = REASONS[_mode]
 	var r: Array = reasons.get(reason, reasons["late"])
@@ -254,9 +292,14 @@ func show_over(
 	_reason.text = tr(r[0])
 	_reason_sub.text = tr(r[1])
 	_final.text = _format(score)
+	if animate:
+		_count_up(score)
 	var new_key := "DAILY_NEW_RECORD" if _daily > 0 else "NEW_RECORD"
 	_record.text = tr(new_key) if new_record else "%s  %d" % [tr(_best_key()), best]
 	_record.label_settings.font_color = _neon if new_record else MUTED
+	# A new record waits for the count and its pop (record_pop): see-through,
+	# so its row keeps its place and nothing below it moves.
+	_record.modulate.a = 0.0 if animate and new_record else 1.0
 	_new_record = new_record
 	_stats.text = stats
 	_unlocked.text = tr("NEW_STYLE") % ", ".join(unlocked)
@@ -267,6 +310,47 @@ func show_over(
 	_top.visible = false
 	_over_box.modulate.a = 0.0
 	create_tween().tween_property(_over_box, "modulate:a", 1.0, 0.18)
+
+
+## The score counts up from 0: quick (COUNT_TIME), so a fast retry is never
+## held up. A tap after the lock restarts as before, mid-count or not.
+func _count_up(score: int) -> void:
+	if _final_tween:
+		_final_tween.kill()
+	_final.text = _format(0)
+	_final_tween = create_tween()
+	var show := func(v: float) -> void: _final.text = _format(roundi(v))
+	_final_tween.tween_method(show, 0.0, float(score), COUNT_TIME).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+
+
+## The count is over: the score is on screen.
+func count_done() -> bool:
+	return _final_tween == null or not _final_tween.is_running()
+
+
+## Calls `then` once the score has counted up (at once if it has).
+func after_count(then: Callable) -> void:
+	if count_done():
+		then.call()
+	else:
+		_final_tween.finished.connect(then, CONNECT_ONE_SHOT)
+
+
+## NEW RECORD pops: big when it beat an earlier best, smaller for a first score.
+func record_pop(big: bool) -> void:
+	_record.modulate.a = 1.0
+	_record.pivot_offset = _record.size * 0.5
+	var t := create_tween()
+	if big:
+		t.tween_property(_record, "scale", Vector2(1.2, 1.2), 0.15).from(Vector2.ZERO).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t.tween_property(_record, "scale", Vector2.ONE, 0.1)
+	else:
+		t.tween_property(_record, "scale", Vector2.ONE, 0.2).from(Vector2(0.6, 0.6)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## The centre of the record line on screen (the game bursts sparks behind it).
+func record_center() -> Vector2:
+	return _record.get_global_rect().get_center()
 
 
 ## INTRUSO's result, on the game over panel: the IQ, its band, the scale with
@@ -288,6 +372,7 @@ func show_result(
 	else:
 		_record.text = tr("BEST_IQ") % best_before if best_before > 0 else ""
 	_record.label_settings.font_color = _neon if new_record else MUTED
+	_record.modulate.a = 1.0
 	_new_record = new_record
 	_stats.text = tr("STATS_INTRUSO") % [correct, Intruso.TRAINS]
 	var notes := {"daily": "DAILY_COUNTED", "practice": "DAILY_PRACTICE"}
@@ -368,15 +453,30 @@ func show_combo(combo: int) -> void:
 	if _combo_tween:
 		_combo_tween.kill()
 	_combo.modulate.a = 1.0
+	_combo.pivot_offset = _combo.size * 0.5
 	_combo_tween = create_tween()
-	_combo_tween.tween_interval(0.45)
+	# A pop with a small overshoot, then the fade.
+	var pt := _combo_tween.tween_property(_combo, "scale", Vector2.ONE, 0.18)
+	pt.from(Vector2(1.3, 1.3)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_combo_tween.tween_interval(0.27)
 	_combo_tween.tween_property(_combo, "modulate:a", 0.0, 0.5)
+
+
+## A streak of five or more broke: the label dims, then goes.
+func break_combo() -> void:
+	if _combo_tween:
+		_combo_tween.kill()
+	_combo.scale = Vector2.ONE
+	_combo.modulate.a = 0.35
+	_combo_tween = create_tween()
+	_combo_tween.tween_property(_combo, "modulate:a", 0.0, 0.3)
 
 
 func hide_combo() -> void:
 	if _combo_tween:
 		_combo_tween.kill()
 	_combo.modulate.a = 0.0
+	_combo.scale = Vector2.ONE
 
 
 ## offer: "video" (a rewarded video is ready), "token" (spends one of
@@ -438,8 +538,13 @@ func share_image(
 	)
 
 
-func set_muted(muted: bool) -> void:
-	_mute.text = tr("SOUND_OFF") if muted else tr("SOUND_ON")
+## state: Game.Sound (ON, EFFECTS, OFF). The label names the state.
+func set_sound(state: int) -> void:
+	_mute.text = [tr("SOUND_ON"), tr("EFFECTS_ONLY"), tr("SOUND_OFF")][state]
+
+
+func set_vibrate(on: bool) -> void:
+	_vibrate_button.text = tr("VIBRATION_ON") if on else tr("VIBRATION_OFF")
 
 
 ## Theme colour follows the track (it shifts every few points).
@@ -460,6 +565,7 @@ func set_hue(hue: float) -> void:
 	UiKit.style_button(_retry, _display, 40, _neon)
 	UiKit.style_button(_continue, _display, 40, _neon)
 	UiKit.style_button(_refill, _display, 40, _neon)
+	UiKit.style_button(_resume_button, _display, 40, _neon)
 	UiKit.style_button(_styles, _display, 28, _neon)
 	UiKit.style_button(_hockey, _display, 28, _neon)
 	_style_daily()
@@ -527,24 +633,16 @@ func _build_start() -> void:
 	# so they act on release (same reason as RIPROVA); the daily challenge only
 	# changes the track behind, like the picker, so it acts on press.
 	_styles_row = UiKit.bottom_row(_start)
-	_styles = Button.new()
-	_styles.text = tr("STYLES")
-	_styles.custom_minimum_size = Vector2(MODE_BUTTON_W, 72)
-	_styles.focus_mode = Control.FOCUS_NONE
+	_styles = UiKit.pad_button(tr("STYLES"), Vector2(MODE_BUTTON_W, 72))
 	_styles.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	_styles.pressed.connect(func() -> void: shop_pressed.emit())
 	UiKit.style_button(_styles, _display, 28, _neon)
 	_styles_row.add_child(_styles)
-	_daily_button = Button.new()
-	_daily_button.custom_minimum_size = Vector2(MODE_BUTTON_W, 72)
-	_daily_button.focus_mode = Control.FOCUS_NONE
+	_daily_button = UiKit.pad_button("", Vector2(MODE_BUTTON_W, 72))
 	UiKit.on_press(_daily_button, func() -> void: daily_pressed.emit())
 	_style_daily()
 	_styles_row.add_child(_daily_button)
-	_hockey = Button.new()
-	_hockey.text = tr("MODE_HOCKEY")
-	_hockey.custom_minimum_size = Vector2(MODE_BUTTON_W, 72)
-	_hockey.focus_mode = Control.FOCUS_NONE
+	_hockey = UiKit.pad_button(tr("MODE_HOCKEY"), Vector2(MODE_BUTTON_W, 72))
 	_hockey.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	_hockey.pressed.connect(func() -> void: hockey_pressed.emit())
 	UiKit.style_button(_hockey, _display, 28, _neon)
@@ -554,10 +652,7 @@ func _build_start() -> void:
 	# hide anything, so it can act on press.
 	_modes = UiKit.bottom_row(_start)
 	for mode in MODE_NAMES:
-		var b := Button.new()
-		b.text = tr(MODE_NAMES[mode])
-		b.custom_minimum_size = Vector2(PICKER_BUTTON_W, 84)
-		b.focus_mode = Control.FOCUS_NONE
+		var b := UiKit.pad_button(tr(MODE_NAMES[mode]), Vector2(PICKER_BUTTON_W, 84))
 		UiKit.on_press(b, func() -> void: mode_pressed.emit(mode))
 		_modes.add_child(b)
 		_mode_buttons[mode] = b
@@ -634,19 +729,13 @@ func _build_over() -> void:
 	_over_box.add_child(_tap_hint)
 
 	_menu_row = UiKit.bottom_row(_over)
-	_menu = Button.new()
-	_menu.text = tr("MODES")
-	_menu.custom_minimum_size = Vector2(MODE_BUTTON_W * 1.3, 72)
-	_menu.focus_mode = Control.FOCUS_NONE
+	_menu = UiKit.pad_button(tr("MODES"), Vector2(MODE_BUTTON_W * 1.3, 72))
 	_menu.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE  # same reason as RETRY
 	_menu.pressed.connect(func() -> void: menu_pressed.emit())
 	UiKit.style_button(_menu, _display, 26, MUTED)
 	_menu_row.add_child(_menu)
 
-	_share = Button.new()
-	_share.text = tr("SHARE")
-	_share.custom_minimum_size = Vector2(MODE_BUTTON_W * 1.3, 72)
-	_share.focus_mode = Control.FOCUS_NONE
+	_share = UiKit.pad_button(tr("SHARE"), Vector2(MODE_BUTTON_W * 1.3, 72))
 	_share.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE  # the share sheet goes on top
 	_share.pressed.connect(func() -> void: share_pressed.emit())
 	UiKit.style_button(_share, _display, 26, MUTED)
@@ -660,6 +749,60 @@ func _build_pause() -> void:
 	_pause_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_pause_box.add_child(UiKit.label(tr("PAUSED"), _display, 88, INK, true))
 	_pause_box.add_child(UiKit.label(tr("TAP_TO_RESUME"), _body, 30, MUTED))
+	_pause_box.add_child(UiKit.spacer(40))
+	# Both act on release, as RETRY: on press the panel would go before the
+	# touch that pressed them is over, and the touch could reach the run.
+	_resume_button = UiKit.pad_button(tr("RESUME"), Vector2(BUTTON_W, 104))
+	_resume_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_resume_button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	_resume_button.pressed.connect(func() -> void: resume_pressed.emit())
+	UiKit.style_button(_resume_button, _display, 40, _neon)
+	_pause_box.add_child(_resume_button)
+	_pause_box.add_child(UiKit.spacer(30))
+	_end_button = UiKit.pad_button(tr("END_RUN"), Vector2(MODE_BUTTON_W * 1.3, 72))
+	_end_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_end_button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	_end_button.margins = Vector4(0.0, 12.0, 0.0, 12.0)  # 72 tall: 96 to the touch
+	_end_button.pressed.connect(_on_end)
+	UiKit.style_button(_end_button, _display, 26, MUTED)
+	_pause_box.add_child(_end_button)
+
+
+## END asks once more, like LEAVE in an AIR HOCKEY match: a stray tap must not
+## throw the run away.
+func _on_end() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _end_until:
+		_end_until = 0
+		end_pressed.emit()
+		return
+	_end_until = now + int(LobbyPanel.CONFIRM_TIME * 1000.0)
+	_end_button.text = tr("LEAVE_SURE")
+	get_tree().create_timer(LobbyPanel.CONFIRM_TIME).timeout.connect(
+		func() -> void:
+			if _end_until != 0 and Time.get_ticks_msec() >= _end_until:
+				_end_button.text = tr("END_TEST") if _mode == "intruso" else tr("END_RUN")
+	)
+
+
+## Two bars in the top left corner, in a run only: the one way to pause on
+## purpose on an iPhone, which has no Back.
+func _build_pause_button() -> void:
+	_pause_button = UiKit.pad_button("II", Vector2.ZERO)
+	_pause_button.visible = false
+	UiKit.on_press(_pause_button, func() -> void: pause_pressed.emit())
+	UiKit.style_button(_pause_button, _display, 24, MUTED)
+	_root.add_child(_pause_button)
+
+
+func _build_count() -> void:
+	_count = UiKit.panel(_root)
+	_count_label = UiKit.label("", _display, 200, _neon, true)
+	_neon_labels.append(_count_label)
+	_count.add_child(_count_label)
+	_count_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_count_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_count_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 
 func _build_revive() -> void:
@@ -699,24 +842,25 @@ func _build_no_lives() -> void:
 	_no_lives_box.add_child(_refill_hint)
 	_no_lives_box.add_child(UiKit.label(tr("WAIT_FOR_LIVES"), _body, 24, MUTED))
 	_no_lives_menu_row = UiKit.bottom_row(_no_lives)
-	var menu := Button.new()
-	menu.text = tr("MODES")
-	menu.custom_minimum_size = Vector2(MODE_BUTTON_W * 1.3, 72)
-	menu.focus_mode = Control.FOCUS_NONE
-	menu.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
-	menu.pressed.connect(func() -> void: menu_pressed.emit())
-	UiKit.style_button(menu, _display, 26, MUTED)
-	_no_lives_menu_row.add_child(menu)
+	_no_lives_menu = UiKit.pad_button(tr("MODES"), Vector2(MODE_BUTTON_W * 1.3, 72))
+	_no_lives_menu.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	_no_lives_menu.pressed.connect(func() -> void: menu_pressed.emit())
+	UiKit.style_button(_no_lives_menu, _display, 26, MUTED)
+	_no_lives_menu_row.add_child(_no_lives_menu)
 
 
 func _build_mute() -> void:
-	_mute = Button.new()
-	_mute.text = tr("SOUND_ON")
-	_mute.focus_mode = Control.FOCUS_NONE
+	_mute = UiKit.pad_button(tr("SOUND_ON"), Vector2.ZERO)
 	UiKit.on_press(_mute, func() -> void: mute_pressed.emit())
 	UiKit.style_button(_mute, _display, 20, MUTED)
 	_root.add_child(_mute)
 	_mute.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_vibrate_button = UiKit.pad_button(tr("VIBRATION_ON"), Vector2.ZERO)
+	UiKit.on_press(_vibrate_button, func() -> void: vibrate_pressed.emit())
+	UiKit.style_button(_vibrate_button, _display, 20, MUTED)
+	_root.add_child(_vibrate_button)
+	_vibrate_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_vibrate_button.visible = false
 
 
 ## Privacy policy link (required by both stores), for players in the EEA/UK the
@@ -731,7 +875,12 @@ func _build_privacy() -> void:
 
 
 func _apply_safe_area() -> void:
-	var inset := _safe_insets()
+	_layout(_safe_insets())
+
+
+## The layout for these safe-area insets (x = right, y = top, z = left, w =
+## bottom), in viewport units.
+func _layout(inset: Vector4) -> void:
 	# Boxes are anchored to the top edge; they grow downward to fit their content.
 	_place_top(_top, 36.0 + inset.y)
 	_place_top(_start_box, 110.0 + inset.y)
@@ -754,6 +903,20 @@ func _apply_safe_area() -> void:
 	_mute.offset_left = _mute.offset_right - w
 	_mute.offset_top = 20.0 + inset.y
 	_mute.offset_bottom = _mute.offset_top + h
+	# VIBRATION under SOUND, 32 apart: each takes 16 of the gap to the touch.
+	_vibrate_button.offset_right = _mute.offset_right
+	_vibrate_button.offset_left = _mute.offset_left
+	_vibrate_button.offset_top = _mute.offset_bottom + 32.0
+	_vibrate_button.offset_bottom = _vibrate_button.offset_top + h
+	_vibrate_button.margins = Vector4(6.0, 16.0, 20.0 + inset.x, MIN_TOUCH - h - 16.0)
+	_pad_buttons(inset, h)
+	# The pause button sits where PRIVACY does on the menus (hidden in a run).
+	var p := h
+	_pause_button.offset_left = 20.0 + inset.z
+	_pause_button.offset_right = _pause_button.offset_left + p
+	_pause_button.offset_top = 20.0 + inset.y
+	_pause_button.offset_bottom = _pause_button.offset_top + p
+	_pause_button.margins = Vector4(20.0 + inset.z, 20.0 + inset.y, 16.0, 16.0)  # 96 to the touch
 	# The consent form (ads) and the app link (web version) never show together;
 	# the way out of a hockey match shows alone.
 	for slot in [[_privacy, 0], [_consent, 1], [_app, 1], [lobby_panel.exit, 0]]:
@@ -762,6 +925,29 @@ func _apply_safe_area() -> void:
 		b.offset_right = b.offset_left + w
 		b.offset_top = 20.0 + inset.y
 		b.offset_bottom = b.offset_top + h
+
+
+## Touch areas a little beyond the buttons (PadButton): at least 48 dp tall,
+## half of each gap to each side, never into a neighbour. The rows' gaps are
+## fixed by the layout above: 14 between buttons in a row (UiKit.bottom_row),
+## 22 between the styles row and the mode picker, 12 between corner buttons.
+func _pad_buttons(inset: Vector4, corner_h: float) -> void:
+	var row := 7.0  # half of a row's 14
+	var rows := 11.0  # half of the 22 between the two start rows
+	for b in _mode_buttons.values():
+		(b as PadButton).margins = Vector4(row, rows, row, 12.0)  # 84 tall: 107 to the touch
+	for b in [_styles, _daily_button, _hockey]:
+		(b as PadButton).margins = Vector4(row, 13.0, row, rows)  # 72 tall: 96
+	for b in [_menu, _share, _no_lives_menu]:
+		(b as PadButton).margins = Vector4(row, 12.0, row, 12.0)
+	# Corner buttons: up to the screen's edge, and a little below.
+	var top := 20.0 + inset.y
+	var below := MIN_TOUCH - corner_h - top
+	_mute_margins = Vector4(6.0, top, 20.0 + inset.x, maxf(16.0, below))
+	_mute.margins = _mute_margins if _on_menu else Vector4.ZERO
+	for b in [_privacy, _consent, _app]:
+		(b as PadButton).margins = Vector4(6.0, top, 6.0, maxf(16.0, below))
+	(_privacy as PadButton).margins.x = 20.0 + inset.z
 
 
 func _place_top(box: Control, y: float) -> void:
@@ -796,9 +982,18 @@ func _safe_insets() -> Vector4:
 
 
 func _set_panel(panel: Control) -> void:
-	for p in [_start, _over, _pause, _revive, _no_lives, shop_panel, lobby_panel]:
+	for p in [_start, _over, _pause, _revive, _no_lives, _count, shop_panel, lobby_panel]:
 		p.visible = p == panel
-	_privacy.visible = panel == _start or panel == _over or panel == _pause
+	_pause_button.visible = false  # show_playing and show_revive show it
+	# Not on the pause screen: PRIVACY's corner is where the pause button was,
+	# and a second tap there, to resume, would open the privacy page.
+	_privacy.visible = panel == _start or panel == _over
+	# SOUND shows in a run too, over the game: there it takes no extra touches.
+	_on_menu = panel in [_start, _over, _pause, _no_lives]
+	_mute.margins = _mute_margins if _on_menu else Vector4.ZERO
+	# Not on the game over: its title, centred under it, can be as wide as the
+	# screen in some languages ("DEMASIADO PRONTO").
+	_vibrate_button.visible = panel in [_start, _pause, _no_lives]
 	_consent.visible = _consent_available and _privacy.visible
 	_app.visible = OS.has_feature("web") and _privacy.visible  # the web version leads to the app
 
@@ -808,9 +1003,7 @@ func _set_panel(panel: Control) -> void:
 
 ## Small corner button, styled like the sound toggle.
 func _small_button(text: String, on_press: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
+	var b := UiKit.pad_button(text, Vector2.ZERO)
 	b.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE  # it opens a page on top
 	b.pressed.connect(on_press)
 	UiKit.style_button(b, _display, 20, MUTED)

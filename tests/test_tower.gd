@@ -23,6 +23,7 @@ func _init() -> void:
 	_test_revive_after_late()
 	_test_revive_after_early()
 	_test_revive_slows_then_recovers()
+	_test_landed_signal()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -288,3 +289,34 @@ func _test_revive_slows_then_recovers() -> void:
 		absf(t.speed - t.speed_for(t.cleared)) < 0.01,
 		"revive: back to full speed after the recovery time"
 	)
+
+
+## The view squashes the ball on landing: the rules say when, and whether a
+## hole was cleared. A landing in a hole is a death, not a landing.
+func _test_landed_signal() -> void:
+	var t = TowerScript.new(720.0, 5)
+	var landed := []
+	t.landed.connect(func(cleared: bool) -> void: landed.append(cleared))
+	var jumps := [0]
+	var bot := func(tt) -> void:
+		if jumps[0] == 0 and not tt.jumping and tt.pos + tt.speed * DT > tt.current().start:
+			tt.tap()
+			jumps[0] = 1
+	_run(t, bot, 10.0)  # to the first hole, over it, then late on the next
+	_check(landed.size() >= 1 and landed[0] == true, "a jump over the hole lands once, cleared (got %s)" % [landed])
+	var e = TowerScript.new(720.0, 3)
+	var none := []
+	e.landed.connect(func(cleared: bool) -> void: none.append(cleared))
+	var h = e.holes[0]
+	_run(e, _bot_at(e.jump_len - h.length() * 0.5), 10.0)
+	_check(not e.alive and e.reason == "early" and none.is_empty(), "landing in the hole: no landing (got %s)" % [none])
+	var hop = TowerScript.new(720.0, 4)
+	var hops := []
+	hop.landed.connect(func(cleared: bool) -> void: hops.append(cleared))
+	var once := [false]
+	var hop_bot := func(tt) -> void:
+		if not once[0] and not tt.jumping and tt.current().start - tt.pos <= tt.jump_len * 2.5:
+			tt.tap()
+			once[0] = true
+	_run(hop, hop_bot, 1.5)
+	_check(hops.size() >= 1 and hops[0] == false, "a hop before the hole lands, nothing cleared (got %s)" % [hops])

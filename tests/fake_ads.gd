@@ -6,6 +6,9 @@ extends Node
 var video := false
 var earn := true
 var shown := 0  ## rewarded videos played
+var interstitial := false  ## an interstitial is loaded
+var hold_interstitial := false  ## keep it on screen until held_done is called
+var held_done := Callable()
 
 
 func rewarded_ready() -> bool:
@@ -13,7 +16,7 @@ func rewarded_ready() -> bool:
 
 
 func interstitial_ready() -> bool:
-	return false
+	return interstitial
 
 
 func show_rewarded(done: Callable) -> void:
@@ -23,7 +26,11 @@ func show_rewarded(done: Callable) -> void:
 
 
 func show_interstitial(done: Callable) -> void:
-	done.call()
+	interstitial = false
+	if hold_interstitial:
+		held_done = done
+	else:
+		done.call()
 
 
 func set_banner_visible(_on: bool) -> void:

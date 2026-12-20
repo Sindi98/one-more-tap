@@ -10,7 +10,8 @@ extends Node2D
 ## waiting for a tap. NO_LIVES: a run was asked for, none left. SHOP: the shop
 ## is open, from the start screen or the game over panel. HOCKEY: AIR HOCKEY
 ## is open, its lobbies or a match: HockeyGame has the screen and the input.
-enum State { READY, PLAYING, DYING, OVER, PAUSED, AD, REVIVE, NO_LIVES, SHOP, HOCKEY }
+## COUNTDOWN: the 3-2-1 after a pause, the run frozen and visible.
+enum State { READY, PLAYING, DYING, OVER, PAUSED, AD, REVIVE, NO_LIVES, SHOP, HOCKEY, COUNTDOWN }
 
 signal quit_asked  ## Back on the start screen: the game closes, as any Android app
 
@@ -42,6 +43,7 @@ const RESULT_LOCK := 1.0  ## INTRUSO: RETRY waits this long; a tap on the screen
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
 const REFUND_TIME := 5.0  ## a run lost this soon gives its life back: a fumble is free
+const COUNT_STEP := 0.6  ## seconds per number of the 3-2-1 before a paused run goes on
 ## Frames to wait, after Android asks to go back, for the Back key that came
 ## with it: only the key says whether it is the repeat Android sends for a
 ## Back held down (it may come a frame after the request).
@@ -52,7 +54,12 @@ var mode := "zigzag"
 var run: RunRules
 var state := State.READY
 var best := {"zigzag": 0, "tower": 0, "runner": 0, "intruso": 0}  ## INTRUSO: the best IQ
-var muted := false
+## SOUND cycles these: everything, the effects without the music (for those
+## who play with their own music on), nothing.
+enum Sound { ON, EFFECTS, OFF }
+
+var sound := Sound.ON
+var vibrate_on := true  ## VIBRATION on the menus
 var lives := Lives.new()
 var lives_on := false  ## only where ads run: the lost lives come back with a video
 var streak := Streak.new()
@@ -62,9 +69,11 @@ var daily_on := false  ## the start screen plays the daily challenge, not a rand
 
 var _state_time := 0.0
 var _new_record := false  ## the run just lost set a new record
+var _beat_best := false  ## and it beat an earlier best above 0 (not a first score)
+var _end_sounded := false  ## the game over's sound and pop played (not again back from the shop)
 var _best_before := 0  ## the record before that run (INTRUSO's result shows it on the scale)
 var _unlocked_looks := PackedStringArray()  ## names of the looks that record unlocked
-var _shake := 0.0
+var trauma := Feel.Trauma.new()  ## the camera's shake (see Feel)
 var _cam := Vector2.ZERO
 var _hue := 0.0
 var _preview := {}  ## kind -> look picked in the shop, shown until it closes
@@ -76,11 +85,14 @@ var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a ra
 var _run_counts := true
 var _run_time := 0.0  ## seconds played in this run, pauses left out
 var _life_spent := false  ## this run used a life (not a free run with no video to watch)
+var _combo := 0  ## the streak at the last turn or jump
+var _reward_score := 0  ## the score at the last turn or jump: the next PERFECT shows what it added
 var _frame := 0  ## frames played, for matching Back's key with its request
 var _back_asked := -1  ## the frame Android asked to go back; -1 when nothing waits
 var _back_key_frame := -100  ## the frame of the last Back key pressed
 var _back_key_echo := false  ## that key was a repeat: Back held down
 var _resume_revive := false  ## paused from REVIVE: a tap goes back to "tap when ready"
+var _count_shown := 0  ## the number of the 3-2-1 on screen
 
 @onready var camera: Camera2D = $Camera2D
 @onready var views := {"zigzag": $World, "tower": $Tower, "runner": $Runner, "intruso": $Intruso}
@@ -101,9 +113,7 @@ func _ready() -> void:
 	quit_asked.connect(func() -> void: get_tree().quit())
 	hockey.setup(net, rink, hud.lobby_panel, sfx, music)
 	_load_save()
-	sfx.muted = muted
-	music.muted = muted
-	hud.set_muted(muted)
+	_apply_settings()
 	hud.shop_panel.setup(shop, best)
 	_hue = Catalog.theme_hue(_look("colors"), 0, 1, _now())
 	for m in views:
@@ -111,6 +121,7 @@ func _ready() -> void:
 	rink.fx = fx
 	hud.retry_pressed.connect(_on_retry_pressed)
 	hud.mute_pressed.connect(_on_mute_pressed)
+	hud.vibrate_pressed.connect(_on_vibrate_pressed)
 	hud.continue_pressed.connect(_on_continue_pressed)
 	hud.mode_pressed.connect(_on_mode_pressed)
 	hud.menu_pressed.connect(_on_menu_pressed)
@@ -122,6 +133,9 @@ func _ready() -> void:
 	hud.shop_pressed.connect(_on_shop_pressed)
 	hud.hockey_pressed.connect(_on_hockey_pressed)
 	hud.daily_pressed.connect(_on_daily_pressed)
+	hud.pause_pressed.connect(_on_pause_pressed)
+	hud.resume_pressed.connect(_on_resume_pressed)
+	hud.end_pressed.connect(_on_end_pressed)
 	hockey.closed.connect(_on_hockey_closed)
 	hockey.changed.connect(_save)
 	hud.shop_panel.closed.connect(_on_shop_closed)
@@ -162,6 +176,15 @@ func _process(delta: float) -> void:
 		State.DYING:
 			if _state_time >= (TEST_END_PAUSE if _is_test() else DEATH_PAUSE):
 				_show_over()
+		State.COUNTDOWN:
+			var n := 3 - floori(_state_time / COUNT_STEP)
+			if n <= 0:
+				_set_state(State.PLAYING)
+				hud.show_playing()
+			elif n != _count_shown:
+				_count_shown = n
+				hud.show_countdown(n)
+				sfx.tick()
 		State.NO_LIVES:
 			lives.update(_now())
 			if lives.count > 0 or not lives_on:
@@ -190,16 +213,14 @@ func _process(delta: float) -> void:
 			else:
 				_cam = target
 		State.DYING, State.OVER, State.SHOP:
-			_cam = _cam.lerp(target, minf(1.0, delta * 5.0))
+			if not view.holding():  # the death holds still a moment, the camera too
+				_cam = _cam.lerp(target, minf(1.0, delta * 5.0))
 		State.REVIVE:
 			_cam = _cam.lerp(target, minf(1.0, delta * 10.0))
 	camera.position = _cam
 
-	var shake_offset := Vector2.ZERO
-	if _shake > 0.0:
-		_shake = maxf(0.0, _shake - delta)
-		var m := 9.0 * run.unit * (_shake / 0.35)
-		shake_offset = Vector2(randf_range(-m, m), randf_range(-m, m))
+	trauma.tick(delta)
+	var shake_offset := trauma.offset(run.unit)
 	camera.offset = shake_offset
 
 	var every: int = MODES[mode]["theme_every"]
@@ -208,7 +229,8 @@ func _process(delta: float) -> void:
 	view.hue = _hue
 	view.ball_look = _look("ball")
 	if view is IntrusoView:
-		(view as IntrusoView).paused = state == State.PAUSED  # no studying the train in a pause
+		# No studying the train in a pause, nor in the 3-2-1 after it.
+		(view as IntrusoView).paused = state == State.PAUSED or state == State.COUNTDOWN
 	hud.set_hue(_hue)
 
 	view.view_rect = Rect2(camera.position + shake_offset - size * 0.5, size)
@@ -240,7 +262,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	# Phone call, notification shade, app switch: pause instead of losing the run.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
-		if state == State.PLAYING:
+		if state == State.PLAYING or state == State.COUNTDOWN:
 			_resume_revive = false
 			_set_state(State.PAUSED)
 			hud.show_pause()
@@ -268,8 +290,12 @@ func _press() -> void:
 				_set_state(State.REVIVE)  # the camera settles again before the run goes on
 				hud.show_revive()
 			else:
-				_set_state(State.PLAYING)
-				hud.show_playing()
+				# A 3-2-1 with the run frozen and visible: back in at full speed
+				# with no warning could lose the run anyway.
+				_count_shown = 3
+				_set_state(State.COUNTDOWN)
+				hud.show_countdown(3)
+				sfx.tick()
 		State.OVER:
 			# An INTRUSO result is not thrown away by a tap: RETRY only.
 			if not _is_test() and _state_time >= RESTART_LOCK:
@@ -288,11 +314,8 @@ func _back(system: bool) -> void:
 		State.READY:
 			if system:
 				quit_asked.emit()
-		State.PLAYING, State.REVIVE:
-			# After a continue too: the token or the video is not thrown away.
-			_resume_revive = state == State.REVIVE
-			_set_state(State.PAUSED)
-			hud.show_pause()
+		State.PLAYING, State.REVIVE, State.COUNTDOWN:
+			_pause()
 		State.PAUSED:
 			_set_mode(mode)  # the run is left; a fresh one waits on the start screen
 		State.OVER, State.NO_LIVES:
@@ -302,6 +325,31 @@ func _back(system: bool) -> void:
 		State.HOCKEY:
 			hud.lobby_panel.go_back()
 		# DYING lasts a moment; an AD is on its own screen, which handles Back.
+
+
+## Into the pause screen, from a run, the moment after a continue (the token or
+## the video is not thrown away) or the 3-2-1.
+func _pause() -> void:
+	_resume_revive = state == State.REVIVE
+	_set_state(State.PAUSED)
+	hud.show_pause()
+
+
+## The pause button (top left, in a run).
+func _on_pause_pressed() -> void:
+	if state == State.PLAYING or state == State.REVIVE:
+		_pause()
+
+
+func _on_resume_pressed() -> void:
+	if state == State.PAUSED:
+		_press()
+
+
+## END RUN (END TEST), pressed twice: as Back twice, the run is left.
+func _on_end_pressed() -> void:
+	if state == State.PAUSED:
+		_set_mode(mode)
 
 
 ## Shows the mode's start screen with a fresh run behind it.
@@ -328,10 +376,12 @@ func _new_run() -> void:
 		"tower":
 			var tower := Tower.new(PLAYFIELD_WIDTH, run_seed)
 			tower.jumped.connect(_on_jumped)
+			tower.landed.connect(func(_cleared: bool) -> void: _on_landed())
 			run = tower
 		"runner":
 			var runner := Runner.new(PLAYFIELD_WIDTH, run_seed)
 			runner.jumped.connect(_on_runner_jumped)
+			runner.landed.connect(_on_landed)
 			runner.milestone.connect(_on_milestone)
 			run = runner
 		"intruso":
@@ -346,6 +396,9 @@ func _new_run() -> void:
 	run.scored.connect(_on_scored)
 	run.died.connect(_on_died)
 	fx.reset(run.unit)
+	_reward_score = 0
+	_combo = 0
+	_end_sounded = false
 	views[mode].reset(run)
 	_cam = views[mode].camera_target(size, false)
 	hud.set_score(0)
@@ -398,13 +451,17 @@ func _show_over() -> void:
 		if _run_counts and daily.record_first(mode, _run_day, value) and value > best[mode]:
 			_new_record = true
 			best[mode] = value
+		_beat_best = _new_record and _best_before > 0
 	elif _run_day >= 0:
 		# The daily challenge has a best of the day of its own: the records,
 		# and the looks they unlock, are for random tracks.
+		var day_before := daily.best_of(mode)
 		_new_record = daily.record(mode, _run_day, value)
+		_beat_best = _new_record and day_before > 0
 	else:
 		_new_record = value > best[mode]
 		beat_record = _new_record and best[mode] > 0  # the first run always sets one
+		_beat_best = beat_record
 		if _new_record:
 			for id in Catalog.LOOKS:
 				var unlock: Array = Catalog.LOOKS[id].get("unlock", [])
@@ -416,10 +473,7 @@ func _show_over() -> void:
 				):
 					_unlocked_looks.append(tr(Catalog.LOOKS[id]["name"]))
 			best[mode] = value
-	if _new_record:
-		sfx.record()
-	elif _is_test():
-		sfx.milestone()
+	# The sound waits for the panel: never under an interstitial.
 	reviews.run_finished()
 	_save()
 	hud.set_best(0 if _is_test() else _shown_best())
@@ -441,11 +495,15 @@ func _show_over() -> void:
 
 func _show_over_panel() -> void:
 	_set_state(State.OVER)
+	var first := not _end_sounded  # back from the shop: no count, pop or jingle again
+	_end_sounded = true
 	if _is_test():
 		var test := run as Intruso
 		hud.show_result(
 			test.iq, _best_before, _new_record, test.correct, _result_note(), social.can_share()
 		)
+		if first:
+			_end_sound(test.iq)
 		return
 	hud.show_over(
 		run.score,
@@ -456,8 +514,53 @@ func _show_over_panel() -> void:
 		_unlocked_looks,
 		_continue_offer(),
 		shop.inventory.tokens,
-		social.can_share()
+		social.can_share(),
+		first
 	)
+	if first:
+		# The pop and its sound come once the score has counted up (and the
+		# panel stopped re-sorting, which would reset the pop's scale).
+		var r := run
+		hud.after_count(
+			func() -> void:
+				if state == State.OVER and run == r:
+					_end_sound(r.score)
+		)
+
+
+## The game over's sound, when its panel shows (after an interstitial, if one
+## came), once per run. The record jingle only for a beaten best above 0: a
+## first score gets a smaller pop and a lighter sound. INTRUSO without a beaten
+## best: a sound that fits the IQ's band.
+func _end_sound(value: int) -> void:
+	if _is_test():
+		if _beat_best:
+			sfx.record()
+			if value >= 130:
+				sfx.sparkle()
+		else:
+			sfx.result(Intruso.band_for(value))
+		return
+	if not _new_record:
+		return
+	if _beat_best:
+		sfx.record()
+	else:
+		sfx.milestone()
+	hud.record_pop(_beat_best)
+	_record_burst(_beat_best)
+
+
+## Sparks behind the NEW RECORD line, once the panel has been laid out (the
+## frame it shows, its rows are not placed yet).
+func _record_burst(big: bool) -> void:
+	await get_tree().process_frame
+	if state != State.OVER:
+		return
+	var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
+	var screen := get_viewport_rect().size
+	var at := camera.get_screen_center_position() - screen * 0.5 + hud.record_center()
+	fx.burst(at, 24 if big else 10, neon, 1.2)
 
 
 ## Only while the results are still on screen: never over a run.
@@ -524,7 +627,7 @@ func _set_state(s: State) -> void:
 	hud.set_banner_height(ads.banner_height())
 	# Full music while a run is on, softer around it, none over an ad.
 	match state:
-		State.PLAYING, State.REVIVE:
+		State.PLAYING, State.REVIVE, State.COUNTDOWN:
 			# A test is for thinking: the music stays at the menu's volume.
 			music.set_mood(Music.Mood.MENU if _is_test() else Music.Mood.RUN)
 		State.AD:
@@ -578,38 +681,63 @@ func _on_finished(_iq: int) -> void:
 
 
 func _on_turned(perfect: bool, combo: int, snap: Vector2) -> void:
+	var world := views[mode] as WorldView
 	if perfect:
-		(views[mode] as WorldView).snap_ball(snap)
+		world.snap_ball(snap)
+	world.on_turned(Track.DIRS[(run as Track).ball_dir ^ 1])
 	_reward(perfect, combo, sfx.tick)
 
 
 func _on_jumped(perfect: bool, combo: int) -> void:
+	views[mode].on_jumped()
 	_reward(perfect, combo, sfx.jump)
+
+
+## TORRE and DINO: back down. Small: a squash, a little dust, a soft thud.
+func _on_landed() -> void:
+	var view: ModeView = views[mode]
+	view.on_landed()
+	var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
+	fx.burst(view.ball_position() + Vector2(0.0, 8.0 * run.unit), 5, Color(neon, 0.6), 0.4)
+	sfx.thud()
 
 
 ## Feedback for a turn or a jump: a perfect one climbs the combo scale.
 func _reward(perfect: bool, combo: int, plain_sound: Callable) -> void:
 	var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
 	var at: Vector2 = views[mode].ball_position()
+	var gained := maxi(1, run.score - _reward_score)
+	_reward_score = run.score
 	if perfect:
+		# The streak grows: more and stronger sparks up to x10 (Feel), the ball
+		# look's boost on top, and at every fifth a ring, a flash, a nudge.
 		var boost := BallLook.perfect_boost(_look("ball"))
-		fx.burst(at, int(12 * boost), neon, boost)
+		fx.burst(at, roundi(Feel.streak_particles(combo) * boost), neon, Feel.streak_power(boost, combo))
 		if boost > 2.0:
 			fx.burst(at, 10, Color.WHITE, 1.6)
 			sfx.sparkle()
-		var label := tr("PERFECT") if combo < 2 else "%s ×%d" % [tr("PERFECT"), combo]
-		fx.float_text(label, at + Vector2(0.0, -26.0 * run.unit), neon)
+		if Feel.is_streak_step(combo):
+			fx.ring(at, neon, 2 if combo >= 10 else 1)
+			views[mode].flash_reached()
+			trauma.add(Feel.STEP_TRAUMA)
+		# The words are in the HUD; by the ball, what it gave.
+		fx.float_text("+%d" % gained, at + Vector2(0.0, -26.0 * run.unit), neon)
 		hud.show_combo(combo)
 		sfx.perfect(combo)
 		_vibrate(14)
 	else:
 		fx.burst(at, 4, neon, 0.5)
-		hud.hide_combo()
+		if _combo >= 5:
+			hud.break_combo()
+		else:
+			hud.hide_combo()
 		plain_sound.call()
 		_vibrate(8)
+	_combo = combo
 
 
 func _on_runner_jumped() -> void:
+	views[mode].on_jumped()
 	var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
 	var runner := run as Runner
 	fx.burst(Vector2(runner.x + 18.0 * run.unit, 0.0), 5, neon, 0.4)  # dust from the feet
@@ -631,7 +759,7 @@ func _on_died(_reason: String) -> void:
 		_life_spent = false
 	_set_state(State.DYING)
 	views[mode].start_fall()
-	_shake = 0.35
+	trauma.add(Feel.DEATH_TRAUMA)
 	sfx.die()
 	_vibrate(45)
 
@@ -690,6 +818,7 @@ func _on_rewarded_closed(earned: bool) -> void:
 
 
 func _revived() -> void:
+	_end_sounded = false  # the next game over is a new end: its count, pop and sound
 	views[mode].revive()
 	_vibrate(20)
 	_set_state(State.REVIVE)
@@ -917,11 +1046,23 @@ func _share_text() -> String:
 
 
 func _on_mute_pressed() -> void:
-	muted = not muted
-	sfx.muted = muted
-	music.muted = muted
-	hud.set_muted(muted)
+	sound = ((sound + 1) % Sound.size()) as Sound
+	_apply_settings()
 	_save()
+
+
+func _on_vibrate_pressed() -> void:
+	vibrate_on = not vibrate_on
+	_apply_settings()
+	_save()
+
+
+func _apply_settings() -> void:
+	music.muted = sound != Sound.ON
+	sfx.muted = sound == Sound.OFF
+	hud.set_sound(sound)
+	hud.set_vibrate(vibrate_on)
+	hockey.vibrate_on = vibrate_on
 
 
 # --- helpers ---------------------------------------------------------------
@@ -944,7 +1085,7 @@ func _is_tap(event: InputEvent) -> bool:
 
 
 func _vibrate(ms: int) -> void:
-	if OS.has_feature("mobile"):
+	if vibrate_on and OS.has_feature("mobile"):
 		Input.vibrate_handheld(ms)
 
 
@@ -975,7 +1116,14 @@ func _load_save() -> void:
 		var iq: int = best["intruso"]
 		if iq != 0 and (iq < Intruso.IQ_MIN or iq > Intruso.IQ_MAX):
 			best["intruso"] = 0  # not an IQ this game could give
-		muted = bool(cfg.get_value("settings", "muted", false))
+		if cfg.has_section_key("settings", "music"):
+			if not bool(cfg.get_value("settings", "sfx", true)):
+				sound = Sound.OFF
+			elif not bool(cfg.get_value("settings", "music", true)):
+				sound = Sound.EFFECTS
+		elif bool(cfg.get_value("settings", "muted", false)):
+			sound = Sound.OFF  # a save from before: "muted" was the only setting
+		vibrate_on = bool(cfg.get_value("settings", "vibrate", true))
 		var saved := str(cfg.get_value("settings", "mode", mode))
 		if MODES.has(saved):
 			mode = saved
@@ -1003,7 +1151,9 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	for m in MODES:
 		cfg.set_value("score", _best_key(m), best[m])
-	cfg.set_value("settings", "muted", muted)
+	cfg.set_value("settings", "music", sound == Sound.ON)
+	cfg.set_value("settings", "sfx", sound != Sound.OFF)
+	cfg.set_value("settings", "vibrate", vibrate_on)
 	cfg.set_value("settings", "mode", mode)
 	cfg.set_value("lives", "count", lives.count)
 	cfg.set_value("lives", "since", lives.since)

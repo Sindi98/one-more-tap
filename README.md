@@ -10,6 +10,8 @@ Gioco arcade verticale a un dito, Godot 4.7 / GDScript. Tre modalità infinite (
 
 Su desktop: clic sinistro, Spazio, Invio o Freccia su. Su telefono: tap ovunque.
 
+**Pausa**: in partita, in alto a sinistra, c'è il pulsante di pausa (l'unico modo di mettere in pausa apposta su iPhone, che non ha Indietro). Nella pausa RIPRENDI (o un tocco sullo schermo) riparte dopo un 3-2-1 con la partita ferma (in INTRUSO il treno resta nascosto fino al via); TERMINA (TERMINA IL TEST in INTRUSO), toccato due volte, lascia la partita. La pausa arriva anche quando l'app va in background.
+
 **Indietro** (il tasto o il gesto di Android, Esc su desktop e web) fa un passo indietro, come i pulsanti sullo schermo: in partita mette in pausa (anche nell'attesa dopo CONTINUA, così il gettone o il video non vanno persi), e premuto di nuovo lascia la partita per la schermata iniziale; dal game over e dal risultato del QI torna alla schermata iniziale, chiude il negozio, in AIR HOCKEY fa come INDIETRO o ESCI (in partita lo chiede due volte). Solo nella schermata iniziale Indietro chiude il gioco (Esc no). Tenuto premuto conta una volta sola.
 
 ## Regole
@@ -122,7 +124,7 @@ Tutti i testi del gioco stanno in `assets/i18n/strings.csv`: una riga per testo,
 
 ## Musica
 
-Brani da [Pixabay Music](https://pixabay.com/music/) in `assets/music`, uno dopo l'altro. ZIGZAG, TORRE e INTRUSO (neon) suonano i brani con i bassi, DINO (pixel art) quelli 8-bit; ogni lista parte da un brano a caso, e passando tra ZIGZAG e TORRE il brano continua. Volume pieno durante la partita (in INTRUSO resta basso: è un test, per pensare), più basso nella schermata iniziale e nei pannelli, in pausa durante gli annunci e quando il gioco va in background. Il pulsante SUONO spegne anche la musica.
+Brani da [Pixabay Music](https://pixabay.com/music/) e [OpenGameArt](https://opengameart.org/) in `assets/music`, uno dopo l'altro: un secondo e mezzo prima della fine il successivo entra in dissolvenza, e cambiando modalità una lista sfuma nell'altra (0,6 s). Una lista lasciata riprende dal brano e dal punto in cui era: DINO, ZIGZAG e di nuovo DINO ritrova lo stesso brano. Il brano successivo si carica in background, non nel fotogramma in cui serve. ZIGZAG, TORRE e INTRUSO (neon) suonano i brani con i bassi, DINO (pixel art) quelli 8-bit; ogni lista parte da un brano a caso, e passando tra ZIGZAG e TORRE il brano continua. Volume pieno durante la partita (in INTRUSO resta basso: è un test, per pensare), più basso nella schermata iniziale e nei pannelli, in pausa durante gli annunci e quando il gioco va in background. Il pulsante SUONO passa tra SUONO ON, SOLO EFFETTI (la musica no: per chi gioca con la propria musica, e gli effetti che danno il ritmo restano) e SUONO OFF; sotto, nei menu, VIBRA ON/OFF spegne la vibrazione. Le scelte restano salvate (`settings/music`, `settings/sfx`, `settings/vibrate`; un salvataggio vecchio con `muted` apre a suono spento). Musica ed effetti hanno due bus (`default_bus_layout.tres`: Music, SFX, e un limitatore sul Master).
 
 | Brano | Autore | File | Modalità |
 |---|---|---|---|
@@ -133,8 +135,12 @@ Brani da [Pixabay Music](https://pixabay.com/music/) in `assets/music`, uno dopo
 | [Spaceship. Arcade Shooter Game Background Soundtrack](https://pixabay.com/music/video-games-spaceship-arcade-shooter-game-background-soundtrack-318508/) | Serhii_Kliets | `spaceship_arcade_shooter.ogg` | ZIGZAG, TORRE, INTRUSO |
 | [Short 8 bit background music for video mobile game. Old school](https://pixabay.com/music/video-games-short-8-bit-background-music-for-video-mobile-game-old-school-37sec-164704/) | White_Records | `retro_old_school.ogg` | DINO |
 | [Background music for mobile casual video game](https://pixabay.com/music/video-games-background-music-for-mobile-casual-video-game-short-8-bit-music-164703/) | White_Records | `retro_casual.ogg` | DINO |
+| [Level 1](https://opengameart.org/content/5-chiptunes-action) (5 Chiptunes, Action) | Juhani Junkala (SubspaceAudio), CC0 | `retro_action_level1.ogg` | DINO |
+| [Level 2](https://opengameart.org/content/5-chiptunes-action) (5 Chiptunes, Action) | Juhani Junkala (SubspaceAudio), CC0 | `retro_action_level2.ogg` | DINO |
+| [Stage 1](https://opengameart.org/content/4-chiptunes-adventure) (Chiptune Adventures) | Juhani Junkala (SubspaceAudio), CC0 | `retro_adventure_stage1.ogg` | DINO |
+| [Stage 2](https://opengameart.org/content/4-chiptunes-adventure) (Chiptune Adventures) | Juhani Junkala (SubspaceAudio), CC0 | `retro_adventure_stage2.ogg` | DINO |
 
-- **Licenza**: [Pixabay Content License](https://pixabay.com/service/license-summary/): gratis anche per uso commerciale e dentro un gioco, senza dover citare l'autore. Non si può rivendere o distribuire un brano da solo.
+- **Licenza**: [Pixabay Content License](https://pixabay.com/service/license-summary/): gratis anche per uso commerciale e dentro un gioco, senza dover citare l'autore. Non si può rivendere o distribuire un brano da solo. I brani di OpenGameArt sono [CC0](https://creativecommons.org/publicdomain/zero/1.0/): pubblico dominio, senza condizioni (l'autore è citato lo stesso).
 - **File**: gli MP3 di Pixabay (256 kbps, 22 MB in tutto) convertiti in OGG Vorbis (qualità 2, 8 MB), senza il silenzio all'inizio e alla fine e portati tutti allo stesso volume (-14 LUFS), così passando da un brano all'altro il volume non salta:
   ```
   ffmpeg -i brano.mp3 -map_metadata -1 -af "silenceremove=start_periods=1:start_threshold=-70dB,areverse,silenceremove=start_periods=1:start_threshold=-70dB,areverse,volume=XdB" -ar 44100 -c:a libvorbis -q:a 2 nome.ogg
@@ -186,6 +192,9 @@ I due plugin (licenza MIT) sono già nel progetto, con i file nativi per Android
 | `scripts/admob_backend.gd` | Unico file che usa il plugin AdMob: consenso, avvio SDK, caricamento e visualizzazione |
 | `scripts/ad_pacing.gd` | Regole pure su quando mostrare un interstitial |
 | `scripts/lives.gd` | Regole pure delle vite: una a partita, ritorno col tempo, ricarica |
+| `scripts/feel.gd` | La matematica condivisa del "feel": scossa che sfuma (trauma), schiacciamento che torna rotondo, quanto cresce una serie di PERFETTO, il rosso del pericolo che diventa bianco su un tema rosso |
+| `scripts/pad_button.gd` | Pulsante che prende i tocchi un po' oltre quello che disegna: un tocco che lo manca di poco, o cade nello spazio tra due pulsanti, lo preme invece di far partire una partita |
+| `default_bus_layout.tres` | I bus audio: Music, SFX e un limitatore sul Master |
 | `scripts/save_file.gd` | Il salvataggio scritto in modo sicuro: prima un file temporaneo, riletto prima di prendere il posto del vecchio in un colpo solo (con il telefono pieno non tocca niente); il precedente, se è buono, resta come copia (`save.cfg.bak`); se il salvataggio è vuoto o tagliato si legge la copia, e quello rotto si mette da parte (`save.broken.cfg`) |
 | `scripts/lives_view.gd` | Cuori disegnati in codice, col tempo che manca alla prossima vita |
 | `scripts/iq_bar.gd` | La scala del QI sul risultato di INTRUSO, con le fasce e il record di prima |
@@ -207,6 +216,12 @@ I due plugin (licenza MIT) sono già nel progetto, con i file nativi per Android
 | `tests/test_intruso.gd` | Test headless delle regole di INTRUSO: i 24 treni, i tocchi, gli esiti, il QI |
 | `tests/test_intruso_view.gd` | Test headless del disegno di INTRUSO: anello, posizioni, niente vagoni prima della partenza e in pausa |
 | `tests/test_intruso_flow.gd` | Test di INTRUSO nel gioco intero: un test fino al QI, risultato, sfida del giorno, condivisione |
+| `tests/test_feel.gd` | Test headless della matematica del feel: scossa liscia che sfuma, schiacciamento, serie, colore del pericolo |
+| `tests/test_feel_flow.gd` | Il feel nel gioco intero: la caduta che si ferma un attimo, le serie, gli atterraggi, il pulsante di pausa e il 3-2-1, la fine della partita (suono dopo l'annuncio, record solo battendone uno vero, suoni del QI per fascia) |
+| `tests/test_sfx.gd` | Test della scala dei PERFETTO: oltre la 13ª nota continua a muoversi, e sale più piano di volume |
+| `tests/test_hit_areas.gd` | Le aree di tocco dei pulsanti: almeno 48 dp, mai sovrapposte, su tre forme di schermo; un tocco tra due pulsanti ne preme uno |
+| `tests/test_settings.gd` | SUONO a tre stati, VIBRA, il salvataggio e i salvataggi vecchi con `muted` |
+| `tests/test_music.gd` | La musica: i file delle liste, la dissolvenza, la ripresa di una lista, gli stati |
 | `tests/test_game_flow.gd` | Test del gioco intero: il tasto Indietro di Android su ogni schermata, le vite con un finto backend degli annunci (`tests/fake_ads.gd`) |
 | `tests/test_hockey.gd` | Test headless delle regole di AIR HOCKEY |
 | `tests/test_lobby.gd` | Test headless delle lobby, dei codici e degli annunci in rete |
@@ -254,6 +269,12 @@ godot --headless --path . --script res://tests/test_intruso.gd
 godot --headless --path . --script res://tests/test_intruso_view.gd
 godot --headless --path . --script res://tests/test_intruso_flow.gd
 godot --headless --path . --script res://tests/test_game_flow.gd
+godot --headless --path . --script res://tests/test_feel.gd
+godot --headless --path . --script res://tests/test_feel_flow.gd
+godot --headless --path . --script res://tests/test_sfx.gd
+godot --headless --path . --script res://tests/test_hit_areas.gd
+godot --headless --path . --script res://tests/test_settings.gd
+godot --headless --path . --script res://tests/test_music.gd
 ```
 
 Oppure tutti insieme: `tools/run_tests.sh` (o `tools/run_tests.sh /percorso/di/godot`). Fallisce anche quando un test scrive `SCRIPT ERROR` o non arriva a scrivere `all tests passed`: Godot esce con 0 dopo un errore di runtime, e l'errore ferma solo la funzione in cui succede, quindi i controlli dopo verrebbero saltati senza dirlo. Un test bloccato viene fermato dopo 5 minuti (`TEST_TIMEOUT` per cambiarli), dove c'è il comando `timeout`. Le parti che un test non ha potuto fare (per esempio le prove online senza il relay avviato) sono scritte sotto il suo `ok`.
