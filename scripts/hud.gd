@@ -37,6 +37,7 @@ const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no acc
 const COUNT_TIME := 0.25  ## seconds for the final score to count up
 const DAILY_DOT := 14  ## the dot on DAILY, in units
 const START_LINE_W := 720.0  ## the start screen's record line may be this wide at most
+const DAILY_LINE_UP := 86.0  ## the daily game over's line sits this far above MODES/SHARE's bottom
 const MIN_TOUCH := 96.0  ## a button's touch area, at least: 48 dp on a 360 dp phone (720 units)
 
 ## Game modes, in the order of the picker, with their translation keys. Every
@@ -128,6 +129,7 @@ var _continue_hint: Label
 var _retry: Button
 var _tap_hint: Label
 var _menu_row: HBoxContainer
+var _daily_line: Label  ## the daily game over: when the next challenge comes, the days in a row
 var _menu: Button
 var _share: Button
 var _pause: Control
@@ -299,6 +301,7 @@ func show_over(
 	var reasons: Dictionary = REASONS[_mode]
 	var r: Array = reasons.get(reason, reasons["late"])
 	_set_result_mode(false)
+	hide_daily_line()  # the game shows it again for a daily run
 	_reason.text = tr(r[0])
 	_reason_sub.text = tr(r[1])
 	_final.text = _format(score)
@@ -372,6 +375,7 @@ func show_result(
 	iq: int, best_before: int, new_record: bool, correct: int, note: String, can_share: bool
 ) -> void:
 	_set_result_mode(true)
+	hide_daily_line()  # the game shows it again for a daily run
 	_reason.text = tr("IQ_TITLE")
 	_reason_sub.text = tr("BAND_" + Intruso.band_for(iq).to_upper())
 	_final.text = str(iq)
@@ -750,6 +754,12 @@ func _build_over() -> void:
 	UiKit.style_button(_share, _display, 26, MUTED)
 	_menu_row.add_child(_share)
 
+	# Above MODES/SHARE, outside the results: clear of where the run was lost.
+	_daily_line = UiKit.label("", _body, 24, MUTED)
+	_over.add_child(_daily_line)
+	_daily_line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_daily_line.visible = false
+
 
 func _build_pause() -> void:
 	_pause = UiKit.panel(_root)
@@ -903,6 +913,7 @@ func _layout(inset: Vector4) -> void:
 	_place_bottom(_modes, 44.0 + inset.w + banner)
 	_place_bottom(_styles_row, 44.0 + 84.0 + 22.0 + inset.w + banner)
 	_place_bottom(_menu_row, 44.0 + inset.w)
+	_place_bottom(_daily_line, 44.0 + inset.w + DAILY_LINE_UP)
 	_place_bottom(_no_lives_menu_row, 44.0 + inset.w)
 	_place_bottom(shop_panel.bottom, 44.0 + inset.w)
 	_place_bottom(lobby_panel.bottom, 44.0 + inset.w)
@@ -1067,6 +1078,34 @@ func with_count(line: String, days: int) -> String:
 	if width + ls.outline_size <= START_LINE_W:
 		return full
 	return line + " · " + tr("STREAK_DAYS_SHORT") % days
+
+
+## The daily game over's line: when the next challenge comes (or that it has
+## come, once the day moved on), then the days in a row from 2.
+func next_challenge_text(seconds_left: int, streak: int, ready: bool) -> String:
+	var text: String
+	if ready:
+		text = tr("NEXT_CHALLENGE_READY")
+	elif seconds_left >= 3600:
+		@warning_ignore("integer_division")
+		text = tr("NEXT_CHALLENGE_H") % (seconds_left / 3600)
+	else:
+		text = tr("NEXT_CHALLENGE_MIN") % maxi(1, ceili(seconds_left / 60.0))
+	if streak >= 2:
+		text += " · " + tr("STREAK_DAYS_LINE") % streak
+	return text
+
+
+## The line on the daily game over (and INTRUSO's daily result); in the theme
+## colour for a milestone.
+func show_daily_line(text: String, highlight := false) -> void:
+	_daily_line.text = text
+	_daily_line.label_settings.font_color = _neon if highlight else MUTED
+	_daily_line.visible = true
+
+
+func hide_daily_line() -> void:
+	_daily_line.visible = false
 
 
 ## Shows the dot while today's challenge waits to be played.

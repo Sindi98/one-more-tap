@@ -514,6 +514,7 @@ func _show_over_panel() -> void:
 		)
 		if first:
 			_end_sound(test.iq)
+		_show_daily_line()
 		return
 	hud.show_over(
 		run.score,
@@ -527,6 +528,7 @@ func _show_over_panel() -> void:
 		social.can_share(),
 		first
 	)
+	_show_daily_line()
 	if first:
 		# The pop and its sound come once the score has counted up (and the
 		# panel stopped re-sorting, which would reset the pop's scale).
@@ -1047,6 +1049,16 @@ func _check_day(delta: float) -> void:
 	_day_check = 0.0
 	if _today() != daily.day:
 		_visit_today()
+	_show_daily_line()  # the hours left stay true while a daily game over is open
+
+
+## The daily game over's line: when the next challenge comes (or that it is
+## ready, once midnight has passed), and the days in a row.
+func _show_daily_line() -> void:
+	if state != State.OVER or _run_day < 0:
+		return
+	var left := Daily.seconds_to_midnight(Time.get_time_dict_from_system())
+	hud.show_daily_line(hud.next_challenge_text(left, daily.streak_now(), _run_day != daily.day))
 
 
 ## A daily run ended, however it ended (or INTRUSO's attempt started): its day

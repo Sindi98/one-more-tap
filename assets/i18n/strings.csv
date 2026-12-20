@@ -248,3 +248,7 @@ DAILY_SHARE_TEXT_INTRUSO,Daily challenge #%d on One More Tap: IQ %d in ODD ONE. 
 STREAK_DAYS,%d DAYS IN A ROW,%d GIORNI DI FILA,%d DÍAS SEGUIDOS,%d DIAS SEGUIDOS,%d TAGE IN FOLGE,%d JOURS D'AFFILÉE
 DAILY_IQ_TODAY,TODAY'S IQ %d,QI DI OGGI %d,CI DE HOY %d,QI DE HOJE %d,IQ HEUTE %d,QI DU JOUR %d
 STREAK_DAYS_SHORT,%d DAYS,%d GIORNI,%d DÍAS,%d DIAS,%d TAGE,%d JOURS
+NEXT_CHALLENGE_H,New challenge in %d h,Nuova sfida tra %d h,Nuevo reto en %d h,Novo desafio em %d h,Neue Tages-Challenge in %d Std.,Nouveau défi dans %d h
+NEXT_CHALLENGE_MIN,New challenge in %d min,Nuova sfida tra %d min,Nuevo reto en %d min,Novo desafio em %d min,Neue Tages-Challenge in %d Min.,Nouveau défi dans %d min
+NEXT_CHALLENGE_READY,New challenge ready,Nuova sfida pronta,Nuevo reto listo,Novo desafio pronto,Neue Tages-Challenge bereit,Nouveau défi prêt
+STREAK_DAYS_LINE,%d days in a row,%d giorni di fila,%d días seguidos,%d dias seguidos,%d Tage in Folge,%d jours d'affilée

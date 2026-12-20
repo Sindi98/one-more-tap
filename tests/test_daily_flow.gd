@@ -33,6 +33,11 @@ func _initialize() -> void:
 	await _test_count_on_the_start_line()
 	await _test_intruso_start_lines()
 	await _test_start_lines_fit()
+	await _test_countdown_texts()
+	await _test_line_on_the_daily_game_over()
+	await _test_line_above_the_buttons()
+	await _test_line_after_midnight()
+	await _test_daily_line_fits()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -319,3 +324,99 @@ func _test_start_lines_fit() -> void:
 	TranslationServer.set_locale("en")
 	_check(shorts <= 3, "the short form is the exception (%d of 30 lines)" % shorts)
 	await _drop(game)
+
+
+# --- the line on the daily game over -----------------------------------------------------
+
+
+## Lets a run fall without a tap, up to its game over.
+func _to_game_over(game) -> void:
+	_lose_a_run(game)
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+
+
+## INTRUSO's test, ended at once (as when its last train is answered), up to
+## the result.
+func _to_intruso_result(game) -> void:
+	game._press()
+	game.run.finished.emit(100)
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+
+
+func _line(game) -> Label:
+	return game.hud._daily_line
+
+
+func _test_countdown_texts() -> void:
+	_remove_saves()
+	var game = await _game()
+	var h = game.hud
+	_check(h.next_challenge_text(21600, 0, false) == tr("NEXT_CHALLENGE_H") % 6, "6 hours left")
+	_check(h.next_challenge_text(3599, 0, false) == tr("NEXT_CHALLENGE_MIN") % 60, "under an hour: minutes, rounded up")
+	_check(h.next_challenge_text(30, 0, false) == tr("NEXT_CHALLENGE_MIN") % 1, "never 0 min")
+	_check(h.next_challenge_text(21600, 4, false) == tr("NEXT_CHALLENGE_H") % 6 + " · " + tr("STREAK_DAYS_LINE") % 4, "with the days in a row")
+	_check(h.next_challenge_text(21600, 1, false) == tr("NEXT_CHALLENGE_H") % 6, "one day: no count")
+	_check(h.next_challenge_text(5, 4, true) == tr("NEXT_CHALLENGE_READY") + " · " + tr("STREAK_DAYS_LINE") % 4, "the day has moved on: ready")
+	await _drop(game)
+
+
+func _test_line_on_the_daily_game_over() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_to_game_over(game)
+	_check(game.state == game.State.OVER and _line(game).visible, "a daily game over has the line")
+	_check(_line(game).text.begins_with(tr("NEXT_CHALLENGE_H").split("%")[0]) or _line(game).text.begins_with(tr("NEXT_CHALLENGE_MIN").split("%")[0]), "it says when the next one comes (%s)" % _line(game).text)
+	await _drop(game)
+	_remove_saves()
+	game = await _game()
+	_to_game_over(game)
+	_check(game.state == game.State.OVER and not _line(game).visible, "a random game over has no line")
+	await _drop(game)
+	_remove_saves()
+	game = await _daily_game("intruso")
+	_to_intruso_result(game)
+	_check(game.state == game.State.OVER and _line(game).visible, "INTRUSO's daily result has the line too")
+	await _drop(game)
+
+
+## Just above MODES/SHARE, below the results: clear of where the run was lost.
+func _test_line_above_the_buttons() -> void:
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	root.size = Vector2i(720, 1280)
+	await process_frame
+	for mode in ["zigzag", "tower"]:
+		_remove_saves()
+		var game = await _daily_game(mode)
+		_to_game_over(game)
+		for i in 5:
+			await process_frame
+		var line: Rect2 = _line(game).get_global_rect()
+		var row: Rect2 = game.hud._menu_row.get_global_rect()
+		var box: Rect2 = game.hud._over_box.get_global_rect()
+		_check(line.end.y <= row.position.y, "%s: the line ends above MODES/SHARE (%.0f, %.0f)" % [mode, line.end.y, row.position.y])
+		_check(line.position.y >= box.end.y, "%s: and starts below the results (%.0f, %.0f)" % [mode, line.position.y, box.end.y])
+		_check(line.position.y >= 1055.0, "%s: below where a fall is marked (%.0f)" % [mode, line.position.y])
+		await _drop(game)
+
+
+func _test_line_after_midnight() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_to_game_over(game)
+	game.day_shift = 1
+	game._check_day(1.0)
+	_check(_line(game).text.begins_with(tr("NEXT_CHALLENGE_READY")), "after midnight the line says today's is ready (%s)" % _line(game).text)
+	await _drop(game)
+
+
+func _test_daily_line_fits() -> void:
+	var font: Font = UiKit.load_font(UiKit.BODY_FONT)
+	for locale in ["en", "it", "es", "pt", "de", "fr"]:
+		TranslationServer.set_locale(locale)
+		for key in ["NEXT_CHALLENGE_H", "NEXT_CHALLENGE_MIN", "NEXT_CHALLENGE_READY", "STREAK_DAYS_LINE"]:
+			_check(tr(key) != key, "%s: %s exists" % [locale, key])
+		var days := " · " + tr("STREAK_DAYS_LINE") % 30
+		for text in [tr("NEXT_CHALLENGE_READY") + days, tr("NEXT_CHALLENGE_H") % 23 + days, tr("NEXT_CHALLENGE_MIN") % 59 + days]:
+			var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+			_check(w <= 680.0, "%s: \"%s\" fits the game over (%.0f of 680)" % [locale, text, w])
+	TranslationServer.set_locale("en")
