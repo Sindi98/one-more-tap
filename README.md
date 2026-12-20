@@ -254,7 +254,7 @@ godot --headless --path . --script res://tests/test_intruso_flow.gd
 godot --headless --path . --script res://tests/test_game_flow.gd
 ```
 
-Oppure tutti insieme: `tools/run_tests.sh` (o `tools/run_tests.sh /percorso/di/godot`). Fallisce anche quando un test scrive `SCRIPT ERROR` o non arriva a scrivere `all tests passed`: Godot esce con 0 dopo un errore di runtime, e l'errore ferma solo la funzione in cui succede, quindi i controlli dopo verrebbero saltati senza dirlo. Un test bloccato viene fermato dopo 5 minuti (`TEST_TIMEOUT` per cambiarli), dove c'è il comando `timeout`.
+Oppure tutti insieme: `tools/run_tests.sh` (o `tools/run_tests.sh /percorso/di/godot`). Fallisce anche quando un test scrive `SCRIPT ERROR` o non arriva a scrivere `all tests passed`: Godot esce con 0 dopo un errore di runtime, e l'errore ferma solo la funzione in cui succede, quindi i controlli dopo verrebbero saltati senza dirlo. Un test bloccato viene fermato dopo 5 minuti (`TEST_TIMEOUT` per cambiarli), dove c'è il comando `timeout`. Le parti che un test non ha potuto fare (per esempio le prove online senza il relay avviato) sono scritte sotto il suo `ok`.
 
 Su GitHub gli stessi test partono da soli a ogni push e a ogni pull request (`.github/workflows/tests.yml`, scheda *Actions*): prima `npm test` in `server/`, poi il relay avviato e `tools/run_tests.sh` con Godot 4.7.1, così girano anche le prove online. Se qualcosa fallisce, GitHub lo segna in rosso sul commit e sulla pull request.
 
