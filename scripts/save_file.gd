@@ -1,19 +1,21 @@
 class_name SaveFile
 extends RefCounted
-## The save file, written so that a phone dying halfway through never loses it.
-## A save goes to a temporary file first; only once it is whole does it take
-## the place of the old one, which stays as a copy (.bak). The save's version
-## is written last, so a file cut short has none. Reading takes the save, else
-## a finished temporary file (a crash between the two renames), else the copy.
-## A save that cannot be used is kept aside (save.broken.cfg), never written
-## over, so what it held can still be looked at.
+## The save file, written so that a phone dying halfway through, or a full
+## phone, never loses it. A save goes to a temporary file first, and is read
+## back: only when it is whole does it take the place of the old one, in one
+## step (a rename over it), so there is never a moment without a save. The
+## save before it stays as a copy (.bak), but only if it was a good one. The
+## save's version is written last, so a file cut short has none. Reading takes
+## the save, else a finished temporary file, else the copy. A save that cannot
+## be used is kept aside (save.broken.cfg), never written over, so what it held
+## can still be looked at.
 
 const VERSION := 1  ## raise it when what the save holds changes, and read the old one here
 
 
 ## Writes cfg to path through a temporary file. cfg's "meta" section is
-## replaced. Returns OK, or the error that stopped it: the old save is then
-## still there.
+## replaced. Returns OK, or the error that stopped it: the save and its copy
+## are then as they were.
 static func write(cfg: ConfigFile, path: String) -> Error:
 	if cfg.has_section("meta"):
 		cfg.erase_section("meta")
@@ -21,14 +23,23 @@ static func write(cfg: ConfigFile, path: String) -> Error:
 	var tmp := path + ".tmp"
 	var err := cfg.save(tmp)
 	if err != OK:
+		_remove(tmp)
 		return err
-	if FileAccess.file_exists(path):
-		if FileAccess.file_exists(path + ".bak"):
-			DirAccess.remove_absolute(_abs(path + ".bak"))
-		err = DirAccess.rename_absolute(_abs(path), _abs(path + ".bak"))
-		if err != OK:
-			return err
-	return DirAccess.rename_absolute(_abs(tmp), _abs(path))
+	return _install(tmp, path)
+
+
+## The finished temporary file takes the place of the save. It is read back
+## first: on a full phone the system can say a file was written and leave it
+## empty, and then nothing is touched.
+static func _install(tmp: String, path: String) -> Error:
+	if not _usable(tmp, true):
+		_remove(tmp)
+		return ERR_FILE_CANT_WRITE
+	if _usable(path, false):
+		# A copy, not a rename: the save stays in place until the new one
+		# replaces it. A broken save is never made the copy (it is kept aside).
+		DirAccess.copy_absolute(_abs(path), _abs(path + ".bak"))
+	return DirAccess.rename_absolute(_abs(tmp), _abs(path))  # replaces it in one step
 
 
 ## The save at path, or its temporary file or its copy when the save is cut or
@@ -45,6 +56,10 @@ static func read(path: String) -> ConfigFile:
 		if cfg.has_section_key("meta", "version"):
 			if p != path:
 				_keep_broken(path)
+				if p == path + ".tmp" and not FileAccess.file_exists(path):
+					# The save went missing with the new one finished: put it back,
+					# so the next save does not write over the only copy of it.
+					DirAccess.rename_absolute(_abs(p), _abs(path))
 			return cfg
 		if loose == null and not cfg.get_sections().is_empty():
 			loose = cfg
@@ -57,20 +72,43 @@ static func read(path: String) -> ConfigFile:
 	return null
 
 
+## The file loads and is whole: it has the save's version, or (not strict) it
+## is a save from before versions, with something in it.
+static func _usable(path: String, strict: bool) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return false
+	if cfg.has_section_key("meta", "version"):
+		return true
+	return not strict and not cfg.get_sections().is_empty()
+
+
 ## The save could not be used: a copy of it, before anything writes over it.
-## The first broken file is kept; later ones are not copied over it.
+## The first broken file is kept; later ones are not copied over it. A copy
+## that did not come out whole (a full phone) is not kept.
 static func _keep_broken(path: String) -> void:
 	if not FileAccess.file_exists(path):
 		return
 	var broken := path.get_base_dir().path_join(path.get_file().get_basename() + ".broken.cfg")
 	if FileAccess.file_exists(broken):
 		return
+	var bytes := FileAccess.get_file_as_bytes(path)
 	var f := FileAccess.open(broken, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_buffer(FileAccess.get_file_as_bytes(path))
+	f.store_buffer(bytes)
 	f.close()
+	if FileAccess.get_file_as_bytes(broken) != bytes:
+		_remove(broken)
+		return
 	push_warning("SaveFile: %s could not be read, kept as %s" % [path, broken])
+
+
+static func _remove(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(_abs(path))
 
 
 static func _abs(path: String) -> String:

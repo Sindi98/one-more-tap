@@ -23,6 +23,9 @@ func _init() -> void:
 	_test_a_cut_file_falls_back_to_the_copy()
 	_test_a_file_cut_between_lines_falls_back_to_the_copy()
 	_test_a_crash_between_the_renames()
+	_test_a_finished_temporary_file_is_put_back()
+	_test_an_unfinished_temporary_file_never_replaces_the_save()
+	_test_a_broken_save_is_not_made_the_copy()
 	_test_a_half_written_new_file_is_ignored()
 	_test_an_old_save_still_loads()
 	_test_nothing_saved_yet()
@@ -181,3 +184,48 @@ func _test_android_backs_the_save_up() -> void:
 			continue
 		var allow = presets.get_value(section + ".options", "user_data_backup/allow", false)
 		_check(allow == true, "the Android preset lets Android back the save up")
+
+
+## Read from the temporary file because the save was missing: it goes back in
+## place, so the next save does not write over the only copy of it.
+func _test_a_finished_temporary_file_is_put_back() -> void:
+	_clear()
+	SaveFile.write(_cfg(10), PATH)
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(PATH), ProjectSettings.globalize_path(TMP))
+	SaveFile.read(PATH)
+	_check(FileAccess.file_exists(PATH) and not FileAccess.file_exists(TMP), "it is the save again")
+	_check(_best(SaveFile.read(PATH)) == 10, "with what it held")
+
+
+## A full phone: the system says the file was written, and it is empty. It
+## must never take the place of the save or of its copy.
+func _test_an_unfinished_temporary_file_never_replaces_the_save() -> void:
+	_clear()
+	SaveFile.write(_cfg(10), PATH)
+	SaveFile.write(_cfg(20), PATH)
+	_put(TMP, "")
+	_check(SaveFile._install(TMP, PATH) != OK, "an empty new file is refused")
+	_check(_best(SaveFile.read(PATH)) == 20, "the save is untouched")
+	var bak := ConfigFile.new()
+	_check(bak.load(BAK) == OK and _best(bak) == 10, "and so is its copy")
+	_check(not FileAccess.file_exists(TMP), "the empty file is gone")
+	_put(TMP, "[score]\nbest=99\n")
+	_check(SaveFile._install(TMP, PATH) != OK, "a new file without its end is refused too")
+	_check(_best(SaveFile.read(PATH)) == 20, "the save is still untouched")
+
+
+## After the save was found cut and the copy read instead, the next save must
+## keep that good copy, not put the cut save in its place.
+func _test_a_broken_save_is_not_made_the_copy() -> void:
+	_clear()
+	SaveFile.write(_cfg(10), PATH)
+	SaveFile.write(_cfg(20), PATH)
+	_put(PATH, "")
+	var cfg := SaveFile.read(PATH)
+	_check(_best(cfg) == 10, "the copy is read")
+	cfg.set_value("score", "best", 11)
+	SaveFile.write(cfg, PATH)
+	var bak := ConfigFile.new()
+	_check(bak.load(BAK) == OK and _best(bak) == 10, "the good copy stays the copy (got %d)" % _best(bak))
+	_check(_best(SaveFile.read(PATH)) == 11, "the new save is read")
+
