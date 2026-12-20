@@ -9,6 +9,7 @@ extends CanvasLayer
 signal retry_pressed
 signal continue_pressed
 signal mute_pressed
+signal vibrate_pressed  ## VIBRATION on the menus
 signal privacy_pressed
 signal consent_pressed
 signal mode_pressed(mode: String)
@@ -142,6 +143,7 @@ var _refill_hint: Label
 var _no_lives_menu_row: HBoxContainer
 var _no_lives_menu: PadButton
 var _mute_margins := Vector4.ZERO  ## SOUND's extra touch area, on the menus only
+var _vibrate_button: PadButton  ## under SOUND, on the menus only
 var _on_menu := false  ## a menu is up (start, game over, pause, no lives), not the game
 var _privacy: Button
 var _consent: Button
@@ -486,8 +488,13 @@ func share_image(
 	)
 
 
-func set_muted(muted: bool) -> void:
-	_mute.text = tr("SOUND_OFF") if muted else tr("SOUND_ON")
+## state: Game.Sound (ON, EFFECTS, OFF). The label names the state.
+func set_sound(state: int) -> void:
+	_mute.text = [tr("SOUND_ON"), tr("EFFECTS_ONLY"), tr("SOUND_OFF")][state]
+
+
+func set_vibrate(on: bool) -> void:
+	_vibrate_button.text = tr("VIBRATION_ON") if on else tr("VIBRATION_OFF")
 
 
 ## Theme colour follows the track (it shifts every few points).
@@ -798,6 +805,12 @@ func _build_mute() -> void:
 	UiKit.style_button(_mute, _display, 20, MUTED)
 	_root.add_child(_mute)
 	_mute.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_vibrate_button = UiKit.pad_button(tr("VIBRATION_ON"), Vector2.ZERO)
+	UiKit.on_press(_vibrate_button, func() -> void: vibrate_pressed.emit())
+	UiKit.style_button(_vibrate_button, _display, 20, MUTED)
+	_root.add_child(_vibrate_button)
+	_vibrate_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_vibrate_button.visible = false
 
 
 ## Privacy policy link (required by both stores), for players in the EEA/UK the
@@ -840,6 +853,12 @@ func _layout(inset: Vector4) -> void:
 	_mute.offset_left = _mute.offset_right - w
 	_mute.offset_top = 20.0 + inset.y
 	_mute.offset_bottom = _mute.offset_top + h
+	# VIBRATION under SOUND, 32 apart: each takes 16 of the gap to the touch.
+	_vibrate_button.offset_right = _mute.offset_right
+	_vibrate_button.offset_left = _mute.offset_left
+	_vibrate_button.offset_top = _mute.offset_bottom + 32.0
+	_vibrate_button.offset_bottom = _vibrate_button.offset_top + h
+	_vibrate_button.margins = Vector4(6.0, 16.0, 20.0 + inset.x, MIN_TOUCH - h - 16.0)
 	_pad_buttons(inset, h)
 	# The pause button sits where PRIVACY does on the menus (hidden in a run).
 	var p := h
@@ -920,6 +939,9 @@ func _set_panel(panel: Control) -> void:
 	# SOUND shows in a run too, over the game: there it takes no extra touches.
 	_on_menu = panel in [_start, _over, _pause, _no_lives]
 	_mute.margins = _mute_margins if _on_menu else Vector4.ZERO
+	# Not on the game over: its title, centred under it, can be as wide as the
+	# screen in some languages ("DEMASIADO PRONTO").
+	_vibrate_button.visible = panel in [_start, _pause, _no_lives]
 	_consent.visible = _consent_available and _privacy.visible
 	_app.visible = OS.has_feature("web") and _privacy.visible  # the web version leads to the app
 

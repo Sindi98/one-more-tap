@@ -124,7 +124,7 @@ Tutti i testi del gioco stanno in `assets/i18n/strings.csv`: una riga per testo,
 
 ## Musica
 
-Brani da [Pixabay Music](https://pixabay.com/music/) in `assets/music`, uno dopo l'altro. ZIGZAG, TORRE e INTRUSO (neon) suonano i brani con i bassi, DINO (pixel art) quelli 8-bit; ogni lista parte da un brano a caso, e passando tra ZIGZAG e TORRE il brano continua. Volume pieno durante la partita (in INTRUSO resta basso: è un test, per pensare), più basso nella schermata iniziale e nei pannelli, in pausa durante gli annunci e quando il gioco va in background. Il pulsante SUONO spegne anche la musica.
+Brani da [Pixabay Music](https://pixabay.com/music/) in `assets/music`, uno dopo l'altro. ZIGZAG, TORRE e INTRUSO (neon) suonano i brani con i bassi, DINO (pixel art) quelli 8-bit; ogni lista parte da un brano a caso, e passando tra ZIGZAG e TORRE il brano continua. Volume pieno durante la partita (in INTRUSO resta basso: è un test, per pensare), più basso nella schermata iniziale e nei pannelli, in pausa durante gli annunci e quando il gioco va in background. Il pulsante SUONO passa tra SUONO ON, SOLO EFFETTI (la musica no: per chi gioca con la propria musica, e gli effetti che danno il ritmo restano) e SUONO OFF; sotto, nei menu, VIBRA ON/OFF spegne la vibrazione. Le scelte restano salvate (`settings/music`, `settings/sfx`, `settings/vibrate`; un salvataggio vecchio con `muted` apre a suono spento). Musica ed effetti hanno due bus (`default_bus_layout.tres`: Music, SFX, e un limitatore sul Master).
 
 | Brano | Autore | File | Modalità |
 |---|---|---|---|

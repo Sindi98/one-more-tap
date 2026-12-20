@@ -41,6 +41,7 @@ var _fade: Tween
 
 func _ready() -> void:
 	_player.volume_db = MENU_DB
+	_player.bus = &"Music"
 	# The web plays sounds as samples by default: fine for the short effects,
 	# not for minutes of music.
 	_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM

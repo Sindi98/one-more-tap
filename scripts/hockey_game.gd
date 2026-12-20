@@ -28,6 +28,7 @@ const LEFT_REASONS := {
 	"bad": "LEFT_FAILED",
 }
 
+var vibrate_on := true  ## the player's VIBRATION setting, kept in step by the game
 var player_name := ""  ## saved by Main
 var phase := Phase.BROWSE
 
@@ -397,5 +398,5 @@ func _on_won(winner: int) -> void:
 
 
 func _vibrate(ms: int) -> void:
-	if OS.has_feature("mobile"):
+	if vibrate_on and OS.has_feature("mobile"):
 		Input.vibrate_handheld(ms)

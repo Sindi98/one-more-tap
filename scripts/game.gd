@@ -54,7 +54,12 @@ var mode := "zigzag"
 var run: RunRules
 var state := State.READY
 var best := {"zigzag": 0, "tower": 0, "runner": 0, "intruso": 0}  ## INTRUSO: the best IQ
-var muted := false
+## SOUND cycles these: everything, the effects without the music (for those
+## who play with their own music on), nothing.
+enum Sound { ON, EFFECTS, OFF }
+
+var sound := Sound.ON
+var vibrate_on := true  ## VIBRATION on the menus
 var lives := Lives.new()
 var lives_on := false  ## only where ads run: the lost lives come back with a video
 var streak := Streak.new()
@@ -106,9 +111,7 @@ func _ready() -> void:
 	quit_asked.connect(func() -> void: get_tree().quit())
 	hockey.setup(net, rink, hud.lobby_panel, sfx, music)
 	_load_save()
-	sfx.muted = muted
-	music.muted = muted
-	hud.set_muted(muted)
+	_apply_settings()
 	hud.shop_panel.setup(shop, best)
 	_hue = Catalog.theme_hue(_look("colors"), 0, 1, _now())
 	for m in views:
@@ -116,6 +119,7 @@ func _ready() -> void:
 	rink.fx = fx
 	hud.retry_pressed.connect(_on_retry_pressed)
 	hud.mute_pressed.connect(_on_mute_pressed)
+	hud.vibrate_pressed.connect(_on_vibrate_pressed)
 	hud.continue_pressed.connect(_on_continue_pressed)
 	hud.mode_pressed.connect(_on_mode_pressed)
 	hud.menu_pressed.connect(_on_menu_pressed)
@@ -988,11 +992,23 @@ func _share_text() -> String:
 
 
 func _on_mute_pressed() -> void:
-	muted = not muted
-	sfx.muted = muted
-	music.muted = muted
-	hud.set_muted(muted)
+	sound = ((sound + 1) % Sound.size()) as Sound
+	_apply_settings()
 	_save()
+
+
+func _on_vibrate_pressed() -> void:
+	vibrate_on = not vibrate_on
+	_apply_settings()
+	_save()
+
+
+func _apply_settings() -> void:
+	music.muted = sound != Sound.ON
+	sfx.muted = sound == Sound.OFF
+	hud.set_sound(sound)
+	hud.set_vibrate(vibrate_on)
+	hockey.vibrate_on = vibrate_on
 
 
 # --- helpers ---------------------------------------------------------------
@@ -1015,7 +1031,7 @@ func _is_tap(event: InputEvent) -> bool:
 
 
 func _vibrate(ms: int) -> void:
-	if OS.has_feature("mobile"):
+	if vibrate_on and OS.has_feature("mobile"):
 		Input.vibrate_handheld(ms)
 
 
@@ -1046,7 +1062,14 @@ func _load_save() -> void:
 		var iq: int = best["intruso"]
 		if iq != 0 and (iq < Intruso.IQ_MIN or iq > Intruso.IQ_MAX):
 			best["intruso"] = 0  # not an IQ this game could give
-		muted = bool(cfg.get_value("settings", "muted", false))
+		if cfg.has_section_key("settings", "music"):
+			if not bool(cfg.get_value("settings", "sfx", true)):
+				sound = Sound.OFF
+			elif not bool(cfg.get_value("settings", "music", true)):
+				sound = Sound.EFFECTS
+		elif bool(cfg.get_value("settings", "muted", false)):
+			sound = Sound.OFF  # a save from before: "muted" was the only setting
+		vibrate_on = bool(cfg.get_value("settings", "vibrate", true))
 		var saved := str(cfg.get_value("settings", "mode", mode))
 		if MODES.has(saved):
 			mode = saved
@@ -1074,7 +1097,9 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	for m in MODES:
 		cfg.set_value("score", _best_key(m), best[m])
-	cfg.set_value("settings", "muted", muted)
+	cfg.set_value("settings", "music", sound == Sound.ON)
+	cfg.set_value("settings", "sfx", sound != Sound.OFF)
+	cfg.set_value("settings", "vibrate", vibrate_on)
 	cfg.set_value("settings", "mode", mode)
 	cfg.set_value("lives", "count", lives.count)
 	cfg.set_value("lives", "since", lives.since)

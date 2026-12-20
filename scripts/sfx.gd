@@ -10,7 +10,15 @@ const PERFECT_LOW_AMP := 0.34
 const PERFECT_HIGH_AMP := 0.24  ## about 3 dB under the first note
 const TOP_CYCLE := 5  ## past the top, the scale goes round its top five notes
 
-var muted := false
+const BUS := &"SFX"
+
+## Off with SOUND OFF only (not with EFFECTS ONLY): the SFX bus goes quiet.
+var muted := false:
+	set(value):
+		muted = value
+		var i := AudioServer.get_bus_index(BUS)
+		if i >= 0:
+			AudioServer.set_bus_mute(i, value)
 
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -31,6 +39,7 @@ var _perfect: Array[AudioStreamWAV] = []
 func _ready() -> void:
 	for _i in 6:
 		var p := AudioStreamPlayer.new()
+		p.bus = BUS
 		add_child(p)
 		_players.append(p)
 	_tick = _make([[330.0, 0.045]], "square", 0.16)
