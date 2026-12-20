@@ -148,7 +148,7 @@ In *Project → Export → Android → Keystore → Release* inserisci file, ali
 1. Alza la versione in *Project Settings → Application → Config → Version* (per esempio `1.0.1`). La usano entrambi gli store.
 2. Android: in *Export → Android* aumenta **Version → Code** di 1. Play rifiuta un codice già usato.
 3. iOS: lo stesso numero di versione non si può caricare due volte. Alza la versione oppure imposta *Application → Version* (il numero di build) a `1.0.1.1`, `1.0.1.2`, …
-4. Se l'aggiornamento cambia i messaggi di AIR HOCKEY tra i telefoni (le funzioni `_rpc_` in `scripts/net.gd` o i loro dati), aumenta `PROTOCOL` in `scripts/lobby.gd`: chi non ha ancora aggiornato vedrà "Versione del gioco diversa" invece di non riuscire a entrare.
+4. Se l'aggiornamento cambia i messaggi di AIR HOCKEY tra i telefoni (le funzioni `_rpc_` in `scripts/net.gd` o i loro dati), aumenta `PROTOCOL` in `scripts/lobby.gd`: chi non ha ancora aggiornato ed entra con il codice o online vedrà "Versione del gioco diversa" invece di non riuscire a entrare. Nell'elenco LOBBY VICINE le lobby dell'altra versione non compaiono.
 5. Lancia i test (vedi README) e prova sul telefono prima di caricare.
 
 ## 7. Acquisti in-app
@@ -207,7 +207,7 @@ Con un tester di Play o l'account sandbox di Apple, su una build di release:
 - Uno stile comprato si indossa subito; disinstalla, reinstalla, apri il negozio: è ancora tuo (su iPhone, se non torna da solo, tocca RIPRISTINA).
 - Rimuovi annunci: niente interstitial né banner, spariscono le vite, CONTINUA usa i gettoni (10 in regalo). Chiudi e riapri il gioco: il modulo del consenso non compare più.
 - Finiti i gettoni, CONTINUA porta al negozio; comprati, si torna al game over e si continua.
-- Android, il backup del salvataggio: con il telefono collegato, `adb shell bmgr backupnow com.sindi98.onemoretap`, poi disinstalla e reinstalla il gioco. Record, gettoni e DINO aperto tornano.
+- Android, il backup del salvataggio: con il telefono collegato, `adb shell bmgr backupnow com.sindi98.onemoretap`, poi disinstalla e reinstalla il gioco. Record, gettoni e DINO aperto tornano, com'erano al momento del backup (Android lo fa da solo al massimo una volta al giorno).
 
 ## 8. Versione web su itch.io
 

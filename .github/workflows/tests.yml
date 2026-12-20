@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir -p ~/godot
           cd ~/godot
-          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
           unzip -q godot.zip
           rm godot.zip
           mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot
@@ -82,7 +82,10 @@ jobs:
       - name: Import the project
         run: ~/godot/godot --headless --path . --import
 
+      # The relay runs: an online test that cannot reach it fails, not skips.
       - name: Godot tests
+        env:
+          OMT_RELAY_REQUIRED: "1"
         run: tools/run_tests.sh ~/godot/godot
 
       - name: Relay log

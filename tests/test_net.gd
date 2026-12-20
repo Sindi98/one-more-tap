@@ -103,7 +103,7 @@ func _online_host(host: Node) -> String:
 	host.host(true)
 	await _until(func() -> bool: return heard["joined"] or heard["left"] != "")
 	if not heard["joined"]:
-		print("relay not running (npm start in server/): online tests skipped")
+		_skip_online("no lobby on the relay (left: '%s'; npm start in server/)" % heard["left"])
 		return ""
 	return host.lobby.code
 
@@ -117,7 +117,7 @@ func _test_same_version_online() -> void:
 		guest.join_code(code)
 		await _until(func() -> bool: return heard["joined"] or heard["left"] != "")
 		if heard["left"] == "busy":
-			print("relay busy with joins from this address: online tests skipped, retry in a minute")
+			_skip_online("relay busy with joins from this address, retry in a minute")
 		else:
 			_check(heard["joined"], "online, the same version gets in (left: '%s')" % heard["left"])
 	await _drop([host, guest])
@@ -132,7 +132,7 @@ func _test_another_version_online() -> void:
 		guest.join_code(code)
 		await _until(func() -> bool: return heard["joined"] or heard["left"] != "")
 		if heard["left"] == "busy":
-			print("relay busy with joins from this address: online tests skipped, retry in a minute")
+			_skip_online("relay busy with joins from this address, retry in a minute")
 		else:
 			_check(heard["left"] == "version", "online, another version hears so (left: '%s')" % heard["left"])
 	await _drop([host, guest])
@@ -160,8 +160,17 @@ func _test_online_host_away_a_moment() -> void:
 			t += 1.0 / 60.0
 		multiplayer_poll = true
 		if heard["left"] == "busy":
-			print("relay busy with joins from this address: online tests skipped, retry in a minute")
+			_skip_online("relay busy with joins from this address, retry in a minute")
 		else:
 			_check(heard["joined"], "online, the guest waits for a host away for 5 s (left: '%s')" % heard["left"])
 	await _drop([host, guest])
 
+
+## Online parts that cannot run here are skipped, and said so. Where they must
+## run (OMT_RELAY_REQUIRED=1, as on GitHub, which starts the relay), that is a
+## failure: otherwise a relay nobody can use would still pass.
+func _skip_online(why: String) -> void:
+	if OS.get_environment("OMT_RELAY_REQUIRED") == "1":
+		_check(false, "online tests could not run: " + why)
+	else:
+		print(why + ": online tests skipped")
