@@ -285,6 +285,8 @@ Controllano che un giocatore perfetto sopravviva su 60 percorsi diversi per moda
 
 Il relay ha i suoi test, in Node.js: `npm test` in `server/` (stanze, codici, inoltro, rifiuti, limiti).
 
+Per regolare la difficoltà di DINO ci sono due strumenti, fuori dai test: `godot --headless --path . --script res://tools/dino_windows.gd -- 200` stampa i tempi per saltare (le finestre) per fasce di punteggio, dai percorsi generati senza giocatore; `godot --headless --path . --script res://tools/dino_sim.gd -- 40 900 300 900` fa giocare un giocatore simulato (errore di 40 ms, reazione di 300 ms, partite fermate a 900 s) e stampa punteggi, durate e morti per fascia. I numeri sono di un bot, non di persone: legge sempre bene gli uccelli e non soffre la poca strada visibile ad alta velocità.
+
 ## Export su telefono
 
 I preset Android (AAB firmato, build Gradle, permessi INTERNET, VIBRATE e CHANGE_WIFI_MULTICAST_STATE per AIR HOCKEY) e iOS (progetto Xcode, solo iPhone, iOS 17+, plugin di condivisione, recensione e acquisti attivi) sono già in `export_presets.cfg`. Strumenti da installare, chiavi di firma e invio agli store: **[PUBBLICAZIONE.md](PUBBLICAZIONE.md)**.
