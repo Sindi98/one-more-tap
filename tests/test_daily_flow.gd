@@ -44,6 +44,7 @@ func _initialize() -> void:
 	await _test_no_milestone_at_4()
 	await _test_share_with_the_streak()
 	await _test_start_line_after_midnight_away()
+	await _test_start_line_after_a_refill()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -570,4 +571,19 @@ func _test_start_line_after_midnight_away() -> void:
 	game._process(1.1)
 	_check(game.state == game.State.READY, "the no-lives panel goes")
 	_check(_start_line(game) == tr("FIRST_IQ") + " · " + tr("STREAK_DAYS") % 4, "after midnight, the new day's test is open (%s)" % _start_line(game))
+	await _drop(game)
+
+
+## A daily game over, then RETRY with no lives and a video that refills them:
+## the start line has the count this run just made, not the one before it.
+func _test_start_line_after_a_refill() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_set_streak(game, 3, false)
+	_to_game_over(game)
+	_check(game.daily.streak == 4, "the run made 4 days")
+	game._set_state(game.State.NO_LIVES)
+	game._on_refill_closed(true)
+	_check(game.state == game.State.READY, "the refill opens the start screen")
+	_check(_start_line(game).ends_with(tr("STREAK_DAYS") % 4), "with today's count (%s)" % _start_line(game))
 	await _drop(game)

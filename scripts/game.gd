@@ -868,8 +868,7 @@ func _on_refill_closed(earned: bool) -> void:
 	lives.refill()
 	_save()
 	_vibrate(20)
-	_set_state(State.READY)  # the run behind the panel is fresh: start when ready
-	hud.show_start(_shown_best())
+	_back_to_start()  # the run behind the panel is fresh: start when ready
 
 
 func _on_ads_changed() -> void:
@@ -908,8 +907,9 @@ func _on_shop_closed() -> void:
 
 
 ## Back on the start screen with the run that waited behind (from the shop or
-## the no-lives panel). If midnight came meanwhile, the daily's track and its
-## start line are today's.
+## the no-lives panel, a refill included). The start line is refreshed (a daily
+## run just ended may have changed the count), and if midnight came meanwhile
+## the daily's track is today's.
 func _back_to_start(notice := "") -> void:
 	if daily_on and _run_day != daily.day:
 		_new_run()
