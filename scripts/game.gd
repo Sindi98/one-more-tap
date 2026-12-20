@@ -61,7 +61,6 @@ var sound := Sound.ON
 var vibrate_on := true  ## VIBRATION on the menus
 var lives := Lives.new()
 var lives_on := false  ## only where ads run: the lost lives come back with a video
-var streak := Streak.new()
 var reviews := ReviewPacing.new()
 var daily := Daily.new()
 var daily_on := false  ## the start screen plays the daily challenge, not a random track
@@ -1013,11 +1012,9 @@ func _update_high_bird_tip() -> void:
 			return
 
 
-## Days in a row are still counted (Streak), though they open nothing now:
-## every mode is open from the first launch.
+## A new day (at launch, on resume): a new daily challenge.
 func _visit_today() -> void:
-	var today := Streak.day_number(Time.get_date_dict_from_system())
-	streak.visit(today)
+	var today := Daily.day_number(Time.get_date_dict_from_system())
 	if daily.visit(today) and daily_on and state == State.READY:
 		_set_mode(mode)  # the track behind the start screen is today's
 	_save()
@@ -1146,7 +1143,6 @@ func _load_save() -> void:
 			int(cfg.get_value("review", "asks", 0)),
 			float(cfg.get_value("review", "last_ask", 0.0))
 		)
-		streak.load_from(cfg)
 		daily.load_from(cfg, MODES.keys())
 		shop.inventory.load_from(cfg, best)
 		var player_name := str(cfg.get_value("hockey", "name", ""))
@@ -1168,7 +1164,6 @@ func _save() -> void:
 	cfg.set_value("review", "runs", reviews.runs)
 	cfg.set_value("review", "asks", reviews.asks)
 	cfg.set_value("review", "last_ask", reviews.last_ask)
-	streak.save_to(cfg)
 	daily.save_to(cfg)
 	shop.inventory.save_to(cfg)
 	cfg.set_value("hockey", "name", hockey.player_name)

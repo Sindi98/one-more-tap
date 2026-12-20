@@ -25,6 +25,15 @@ func _init() -> void:
 	_test_save_roundtrip()
 	_test_same_intruso_test_today()
 	_test_first_attempt_only()
+	_test_days_in_a_row()
+	_test_streak_shown()
+	_test_played_today()
+	_test_run_started_yesterday()
+	_test_old_save_streak()
+	_test_streak_round_trip()
+	_test_milestones()
+	_test_seconds_to_midnight()
+	_test_day_numbers()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -215,3 +224,110 @@ func _test_first_attempt_only() -> void:
 	g.visit(20900)
 	_check(g.attempted_today("intruso"), "the date moved back does not free it again")
 	_check(d.record("zigzag", 20900, 10) and d.record("zigzag", 20900, 12), "other modes: the best of the day, as before")
+
+
+# --- played today, and the days in a row ---------------------------------------------
+
+
+func _on_day(d: int):
+	var daily = DailyScript.new()
+	daily.visit(d)
+	return daily
+
+
+func _test_days_in_a_row() -> void:
+	var d = _on_day(100)
+	_check(d.play(100) and d.streak == 1, "a first daily starts the count at 1")
+	_check(not d.play(100) and d.streak == 1, "a second daily the same day changes nothing")
+	d.visit(101)
+	_check(d.play(101) and d.streak == 2, "the next day adds one")
+	d.visit(104)
+	_check(d.play(104) and d.streak == 1, "after missed days it starts over")
+	_check(not d.play(102) and d.streak == 1 and d.played_day == 104, "a clock set back changes nothing")
+
+
+## The count can still be kept today when the last daily was yesterday.
+func _test_streak_shown() -> void:
+	var d = _on_day(100)
+	d.streak = 4
+	d.played_day = 100
+	_check(d.streak_now() == 4, "shown on the day it was played")
+	d.visit(101)
+	_check(d.streak_now() == 4, "and the day after, still to keep")
+	d.visit(102)
+	_check(d.streak_now() == 0, "then broken")
+
+
+func _test_played_today() -> void:
+	var d = _on_day(100)
+	_check(not d.played_today(), "nothing played on a fresh day")
+	d.play(100)
+	_check(d.played_today(), "played after a daily")
+	d.visit(101)
+	_check(not d.played_today(), "not played on the next day")
+
+
+## A run started before midnight counts for the day it started.
+func _test_run_started_yesterday() -> void:
+	var d = _on_day(101)
+	d.played_day = 99
+	d.streak = 3
+	_check(d.play(100) and d.streak == 4, "yesterday's run keeps the count going")
+	_check(not d.played_today(), "and today is still to play")
+
+
+func _old_cfg(today: int, best: int, attempt: int) -> ConfigFile:
+	var cfg := ConfigFile.new()
+	cfg.set_value("daily", "day", today)
+	if best > 0:
+		cfg.set_value("daily", "best_zigzag", best)
+	if attempt >= 0:
+		cfg.set_value("daily", "attempt_intruso", attempt)
+	return cfg
+
+
+## A save from before the count: what it can tell is today's best and
+## INTRUSO's attempt (a 0-point run left no trace).
+func _test_old_save_streak() -> void:
+	var d = DailyScript.new()
+	d.load_from(_old_cfg(200, 12, -1), MODES)
+	_check(d.played_today() and d.streak == 1, "a best today counts as played (streak %d)" % d.streak)
+	d = DailyScript.new()
+	d.load_from(_old_cfg(200, 0, 200), MODES)
+	_check(d.played_today() and d.streak == 1, "INTRUSO's attempt today counts as played")
+	d = DailyScript.new()
+	d.load_from(_old_cfg(200, 0, 150), MODES)
+	_check(d.played_day == -1 and d.streak == 0, "nothing today: nothing played (%d, %d)" % [d.played_day, d.streak])
+
+
+func _test_streak_round_trip() -> void:
+	var d = _on_day(300)
+	d.played_day = 299
+	d.streak = 6
+	var cfg := ConfigFile.new()
+	d.save_to(cfg)
+	var back = DailyScript.new()
+	back.load_from(cfg, MODES)
+	_check(back.played_day == 299 and back.streak == 6, "the count is saved")
+
+
+func _test_milestones() -> void:
+	for n in [3, 7, 30]:
+		_check(DailyScript.is_milestone(n), "%d days is a milestone" % n)
+	for n in [1, 2, 4, 6, 8, 29, 31, 60]:
+		_check(not DailyScript.is_milestone(n), "%d days is not a milestone" % n)
+
+
+func _test_seconds_to_midnight() -> void:
+	_check(DailyScript.seconds_to_midnight({"hour": 18, "minute": 0, "second": 0}) == 21600, "6 h before midnight")
+	_check(DailyScript.seconds_to_midnight({"hour": 23, "minute": 59, "second": 30}) == 30, "30 s before")
+	_check(DailyScript.seconds_to_midnight({"hour": 0, "minute": 0, "second": 0}) == 86400, "a whole day at midnight")
+
+
+func _test_day_numbers() -> void:
+	var d1: int = DailyScript.day_number({"year": 2026, "month": 10, "day": 31})
+	var d2: int = DailyScript.day_number({"year": 2026, "month": 11, "day": 1})
+	var d3: int = DailyScript.day_number({"year": 2027, "month": 1, "day": 1})
+	_check(d2 == d1 + 1, "next day across a month")
+	_check(d3 == d1 + 62, "and across a year")
+	_check(DailyScript.day_number({"year": 1970, "month": 1, "day": 2, "weekday": 5}) == 1, "day one")
