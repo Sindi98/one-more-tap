@@ -9,6 +9,11 @@ extends Node
 
 signal changed  ## an ad became ready or was used, or consent options changed
 
+## Seconds with no rewarded video to show before the lives stop asking for one
+## (offline, or no ad to show): long enough for the next one to load after a
+## video was watched or closed, so closing a video early is no way around them.
+const NO_VIDEO_GRACE := 30.0
+
 ## Your ad unit IDs from the AdMob console (they contain a "/"). While empty,
 ## and in every debug build, Google's test ads are used: never tap your own
 ## real ads, AdMob may suspend the account for it.
@@ -43,10 +48,12 @@ var pacing: AdPacing
 var _backend: Node
 var _showing := false
 var _off := false  ## the ad-free pass was bought
+var _video_seen := 0.0  ## when a rewarded video was last ready, or last closed
 
 
 func _ready() -> void:
 	pacing = AdPacing.new(_now())
+	_video_seen = _now()  # the first video needs time to load
 
 
 ## Called once the save is loaded, unless the player has the ad-free pass: then
@@ -76,7 +83,16 @@ func turn_off() -> void:
 
 
 func rewarded_ready() -> bool:
-	return _backend != null and not _off and not _showing and _backend.call("rewarded_ready")
+	var ready: bool = _backend != null and not _off and not _showing and _backend.call("rewarded_ready")
+	if ready:
+		_video_seen = _now()
+	return ready
+
+
+## True when ads run but no rewarded video has been there for a while: lives
+## then must not hold the game back, since no video can win them back.
+func video_missing() -> bool:
+	return available() and not rewarded_ready() and _now() - _video_seen >= NO_VIDEO_GRACE
 
 
 ## Plays the rewarded video. done.call(earned: bool) when it is closed.
@@ -89,6 +105,7 @@ func show_rewarded(done: Callable) -> void:
 		"show_rewarded",
 		func(earned: bool) -> void:
 			_showing = false
+			_video_seen = _now()  # the next one starts loading now
 			pacing.ad_shown(_now())
 			done.call(earned)
 	)

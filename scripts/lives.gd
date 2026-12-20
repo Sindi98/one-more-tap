@@ -45,6 +45,12 @@ func refill() -> void:
 	count = MAX
 
 
+## The life of a run lost at once comes back. The one on its way keeps coming
+## at the same time.
+func give_back() -> void:
+	count = mini(MAX, count + 1)
+
+
 ## Seconds until the next life comes back (0 when full).
 func seconds_to_next(now: float) -> int:
 	update(now)

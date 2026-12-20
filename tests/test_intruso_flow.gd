@@ -1,18 +1,18 @@
 extends SceneTree
 ## Headless tests of INTRUSO inside the whole game (scenes/main.tscn): picking
 ## it, playing a test to the end, the HUD during it. The game is driven by
-## calling its own handlers, frame by frame. user://save.cfg is put aside and
-## restored, so a developer's save survives. Run from the project folder:
+## calling its own handlers, frame by frame. user://save.cfg, its copy and its
+## temporary file are put aside and restored, so a developer's save survives. Run from the project folder:
 ##   godot --headless --path . --script res://tests/test_intruso_flow.gd
 ## Exit code 0 = all passed.
 
 const SAVE := "user://save.cfg"
+const SAVE_FILES := ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp", "user://save.cfg.bak.tmp", "user://save.broken.cfg"]
 const DT := 1.0 / 60.0
 const MAX_FRAMES := 60 * 400
 
 var _fails := 0
-var _saved: PackedByteArray
-var _had_save := false
+var _aside := {}  ## path -> bytes of the developer's files
 
 
 func _initialize() -> void:
@@ -39,24 +39,24 @@ func _check(cond: bool, msg: String) -> void:
 
 ## A first launch: no save at all.
 func _fresh() -> void:
-	if FileAccess.file_exists(SAVE):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	for path in SAVE_FILES:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 func _put_save_aside() -> void:
-	_had_save = FileAccess.file_exists(SAVE)
-	if _had_save:
-		_saved = FileAccess.get_file_as_bytes(SAVE)
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	for path in SAVE_FILES:
+		if FileAccess.file_exists(path):
+			_aside[path] = FileAccess.get_file_as_bytes(path)
+	_fresh()
 
 
 func _restore_save() -> void:
-	if _had_save:
-		var f := FileAccess.open(SAVE, FileAccess.WRITE)
-		f.store_buffer(_saved)
+	_fresh()
+	for path in _aside:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_buffer(_aside[path])
 		f.close()
-	elif FileAccess.file_exists(SAVE):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 
 
 func _game() -> Node:

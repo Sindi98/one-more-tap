@@ -17,6 +17,7 @@ func _init() -> void:
 	_test_refill()
 	_test_clock_going_back()
 	_test_saved_values_are_clamped()
+	_test_a_life_given_back()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -85,3 +86,21 @@ func _test_clock_going_back() -> void:
 func _test_saved_values_are_clamped() -> void:
 	_check(LivesScript.new(99, 0.0).count == MAX, "a broken save cannot give extra lives")
 	_check(LivesScript.new(-3, 0.0).count == 0, "nor negative ones")
+
+
+## A run lost at once gives its life back.
+func _test_a_life_given_back() -> void:
+	var l = LivesScript.new()
+	l.use(100.0)
+	l.give_back()
+	_check(l.count == MAX, "the life spent comes back")
+	l.give_back()
+	_check(l.count == MAX, "never beyond MAX")
+	for i in MAX:
+		l.use(200.0)
+	l.give_back()
+	_check(l.count == 1, "from none to one")
+	_check(
+		l.seconds_to_next(200.0 + REFILL - 5.0) == 5,
+		"the next life keeps coming at the same time"
+	)

@@ -107,6 +107,11 @@ func _init() -> void:
 	bottom.add_child(_wide_button(tr("RESTORE"), restore_pressed.emit))
 
 
+## Android Back or Esc: the same as BACK.
+func go_back() -> void:
+	closed.emit()
+
+
 func _process(_delta: float) -> void:
 	if visible:
 		for icon in _icons:

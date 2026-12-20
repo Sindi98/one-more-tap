@@ -52,6 +52,8 @@ for test in tests/test_*.gd; do
 		fi
 	else
 		echo "ok   $test"
+		# Parts a test could not run here (no relay, no network): say so.
+		grep -E "skipped|^skip " <<< "$log" | sort -u | sed 's/^/     /'
 	fi
 done
 if [ "$failed" -gt 0 ]; then

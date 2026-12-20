@@ -12,6 +12,8 @@ extends Node2D
 ## is open, its lobbies or a match: HockeyGame has the screen and the input.
 enum State { READY, PLAYING, DYING, OVER, PAUSED, AD, REVIVE, NO_LIVES, SHOP, HOCKEY }
 
+signal quit_asked  ## Back on the start screen: the game closes, as any Android app
+
 ## Per mode: points between colour changes, the score that makes a run worth
 ## a "continue" video, and the playlist (see Music).
 const MODES := {
@@ -39,6 +41,11 @@ const RESTART_LOCK := 0.35  ## ignore taps right after game over (no accidental 
 const RESULT_LOCK := 1.0  ## INTRUSO: RETRY waits this long; a tap on the screen never restarts
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
+const REFUND_TIME := 5.0  ## a run lost this soon gives its life back: a fumble is free
+## Frames to wait, after Android asks to go back, for the Back key that came
+## with it: only the key says whether it is the repeat Android sends for a
+## Back held down (it may come a frame after the request).
+const BACK_KEY_WAIT := 2
 const SAVE_PATH := "user://save.cfg"
 
 var mode := "zigzag"
@@ -67,6 +74,13 @@ var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a ra
 ## The run counts for the daily challenge: false for a retry in the modes
 ## where only the first attempt of the day counts (Daily.FIRST_ONLY).
 var _run_counts := true
+var _run_time := 0.0  ## seconds played in this run, pauses left out
+var _life_spent := false  ## this run used a life (not a free run with no video to watch)
+var _frame := 0  ## frames played, for matching Back's key with its request
+var _back_asked := -1  ## the frame Android asked to go back; -1 when nothing waits
+var _back_key_frame := -100  ## the frame of the last Back key pressed
+var _back_key_echo := false  ## that key was a repeat: Back held down
+var _resume_revive := false  ## paused from REVIVE: a tap goes back to "tap when ready"
 
 @onready var camera: Camera2D = $Camera2D
 @onready var views := {"zigzag": $World, "tower": $Tower, "runner": $Runner, "intruso": $Intruso}
@@ -84,6 +98,7 @@ var _run_counts := true
 
 func _ready() -> void:
 	camera.make_current()
+	quit_asked.connect(func() -> void: get_tree().quit())
 	hockey.setup(net, rink, hud.lobby_panel, sfx, music)
 	_load_save()
 	sfx.muted = muted
@@ -127,6 +142,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 30.0)  # a hitch must never teleport the ball off the track
+	_frame += 1
+	if _back_asked >= 0 and _frame - _back_asked >= BACK_KEY_WAIT:
+		var asked := _back_asked
+		_back_asked = -1
+		# A Back held down repeats: one press, not "pause" and then "leave".
+		var repeat := _back_key_echo and absi(_back_key_frame - asked) <= 1
+		if not repeat:
+			_back(true)
 	_state_time += delta
 	if state == State.HOCKEY:
 		_process_hockey(delta)
@@ -135,6 +158,7 @@ func _process(delta: float) -> void:
 	match state:
 		State.PLAYING:
 			run.update(delta)
+			_run_time += delta
 		State.DYING:
 			if _state_time >= (TEST_END_PAUSE if _is_test() else DEATH_PAUSE):
 				_show_over()
@@ -143,6 +167,9 @@ func _process(delta: float) -> void:
 			if lives.count > 0 or not lives_on:
 				_set_state(State.READY)  # one came back while waiting, or ads were removed
 				hud.show_start(_shown_best())
+			elif ads.video_missing():
+				_set_state(State.READY)  # no video to win them back: the next run is free
+				hud.show_start(_shown_best(), tr("FREE_RUN"))
 	if state in [State.READY, State.OVER, State.NO_LIVES]:
 		_show_lives()
 
@@ -190,7 +217,18 @@ func _process(delta: float) -> void:
 	fx.tick(delta)
 
 
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and (key.keycode == KEY_BACK or key.physical_keycode == KEY_BACK):
+		_back_key_frame = _frame
+		_back_key_echo = key.echo
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel", false, true):
+		get_viewport().set_input_as_handled()
+		_back(false)
+		return
 	if state == State.HOCKEY:
 		hockey.handle_input(event)
 		return
@@ -203,8 +241,13 @@ func _notification(what: int) -> void:
 	# Phone call, notification shade, app switch: pause instead of losing the run.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		if state == State.PLAYING:
+			_resume_revive = false
 			_set_state(State.PAUSED)
 			hud.show_pause()
+	# Android Back (button or edge swipe): one step back, never out of a run.
+	# Decided in _process, once the Back key that came with it is in too.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back_asked = _frame
 	# Back after midnight, with the game left open: that is another day too.
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
 		_visit_today()
@@ -220,8 +263,13 @@ func _press() -> void:
 		State.PLAYING:
 			run.tap()
 		State.PAUSED:
-			_set_state(State.PLAYING)
-			hud.show_playing()
+			if _resume_revive:
+				_resume_revive = false
+				_set_state(State.REVIVE)  # the camera settles again before the run goes on
+				hud.show_revive()
+			else:
+				_set_state(State.PLAYING)
+				hud.show_playing()
 		State.OVER:
 			# An INTRUSO result is not thrown away by a tap: RETRY only.
 			if not _is_test() and _state_time >= RESTART_LOCK:
@@ -230,6 +278,30 @@ func _press() -> void:
 			if _state_time >= REVIVE_LOCK:
 				_set_state(State.PLAYING)
 				hud.show_playing()
+
+
+## Back (Android) or Esc (desktop, web): what the on-screen way back does on
+## each screen. A run pauses first; Back again leaves it. On the start screen
+## only Android's Back closes the game: Esc there does nothing.
+func _back(system: bool) -> void:
+	match state:
+		State.READY:
+			if system:
+				quit_asked.emit()
+		State.PLAYING, State.REVIVE:
+			# After a continue too: the token or the video is not thrown away.
+			_resume_revive = state == State.REVIVE
+			_set_state(State.PAUSED)
+			hud.show_pause()
+		State.PAUSED:
+			_set_mode(mode)  # the run is left; a fresh one waits on the start screen
+		State.OVER, State.NO_LIVES:
+			_on_menu_pressed()  # as MODES: waits the same moment after a fall or a result
+		State.SHOP:
+			hud.shop_panel.go_back()
+		State.HOCKEY:
+			hud.lobby_panel.go_back()
+		# DYING lasts a moment; an AD is on its own screen, which handles Back.
 
 
 ## Shows the mode's start screen with a fresh run behind it.
@@ -283,11 +355,17 @@ func _new_run() -> void:
 
 
 func _start_run() -> void:
+	_life_spent = false
 	if lives_on:
-		if not lives.use(_now()):
+		if lives.use(_now()):
+			_life_spent = true
+		elif not ads.video_missing():
 			_set_state(State.NO_LIVES)
 			hud.show_no_lives(ads.rewarded_ready())
 			return
+		# Else no lives and no video to win them back (offline, no ad to show):
+		# the game promises to play offline, so the run starts anyway, for free.
+	_run_time = 0.0
 	_run_counts = true
 	var first_only := _run_day >= 0 and mode in Daily.FIRST_ONLY
 	if first_only:
@@ -548,6 +626,9 @@ func _on_milestone(score: int) -> void:
 
 
 func _on_died(_reason: String) -> void:
+	if _life_spent and _run_time < REFUND_TIME:
+		lives.give_back()  # saved with the game over
+		_life_spent = false
 	_set_state(State.DYING)
 	views[mode].start_fall()
 	_shake = 0.35
@@ -887,8 +968,8 @@ func _best_key(m: String) -> String:
 
 
 func _load_save() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) == OK:
+	var cfg := SaveFile.read(SAVE_PATH)  # the copy if the save was cut (see SaveFile)
+	if cfg != null:
 		for m in MODES:
 			best[m] = int(cfg.get_value("score", _best_key(m), 0))
 		var iq: int = best["intruso"]
@@ -933,4 +1014,6 @@ func _save() -> void:
 	daily.save_to(cfg)
 	shop.inventory.save_to(cfg)
 	cfg.set_value("hockey", "name", hockey.player_name)
-	cfg.save(SAVE_PATH)
+	var err := SaveFile.write(cfg, SAVE_PATH)
+	if err != OK:
+		push_warning("Save failed: %s" % error_string(err))

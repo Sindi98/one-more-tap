@@ -42,6 +42,7 @@ NO_LIVES,NO LIVES,VITE FINITE,SIN VIDAS,SEM VIDAS,KEINE LEBEN,PLUS DE VIES
 REFILL,REFILL,RICARICA,RECARGAR,RECARREGAR,AUFFÜLLEN,RECHARGER
 REFILL_HINT,Watch a video: they all come back,Guarda un video: tornano tutte,Mira un video: vuelven todas,Veja um vídeo: todas voltam,Schau ein Video: Alle kommen zurück,Regarde une vidéo : toutes reviennent
 NO_VIDEO,"No video available, try again soon","Video non disponibile, riprova tra poco","No hay video ahora, prueba en un rato","Nenhum vídeo agora, tente daqui a pouco","Gerade kein Video, versuch es gleich","Pas de vidéo dispo, réessaie bientôt"
+FREE_RUN,"No video right now: this run is free","Nessun video ora: questa partita è gratis","Ahora no hay video: esta partida es gratis","Sem vídeo agora: esta partida é grátis","Gerade kein Video: diese Runde ist gratis","Pas de vidéo pour l'instant : cette partie est offerte"
 WAIT_FOR_LIVES,or wait for them to come back,oppure aspetta che tornino da sole,o espera a que vuelvan solas,ou espere elas voltarem sozinhas,"oder warte, bis sie wiederkommen",ou attends qu'elles reviennent seules
 NEXT_LIFE,+1 in %d:%02d,+1 tra %d:%02d,+1 en %d:%02d,+1 em %d:%02d,+1 in %d:%02d,+1 dans %d:%02d
 SOUND_ON,SOUND ON,SUONO ON,SONIDO ON,SOM ON,TON AN,SON ON

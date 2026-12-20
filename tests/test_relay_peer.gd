@@ -144,7 +144,7 @@ func _test_with_the_relay() -> void:
 		return host.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTING
 	_wait([host], ready)
 	if host.get_connection_status() != connected:
-		print("relay not running (npm start in server/): online tests skipped")
+		_skip_online("relay not running (reason: '%s'; npm start in server/)" % host.reason)
 		return
 	_check(host.code.length() == 5, "a 5-character code: %s" % host.code)
 
@@ -158,7 +158,7 @@ func _test_with_the_relay() -> void:
 	if guest.reason == "busy":
 		# The relay lets an address join only so often (joinsPerMinute in
 		# server/relay.mjs): many runs in a minute end up here.
-		print("relay busy with joins from this address: online tests skipped, retry in a minute")
+		_skip_online("relay busy with joins from this address, retry in a minute")
 		host.close()
 		return
 	_check(got_in, "the guest gets in")
@@ -194,3 +194,13 @@ func _test_with_the_relay() -> void:
 		return guest.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED
 	_check(_wait([guest], gone), "the host leaves: the guest is let go")
 	_check(guest.reason == "closed", "because the lobby closed: %s" % guest.reason)
+
+
+## Online parts that cannot run here are skipped, and said so. Where they must
+## run (OMT_RELAY_REQUIRED=1, as on GitHub, which starts the relay), that is a
+## failure: otherwise a relay nobody can use would still pass.
+func _skip_online(why: String) -> void:
+	if OS.get_environment("OMT_RELAY_REQUIRED") == "1":
+		_check(false, "online tests could not run: " + why)
+	else:
+		print(why + ": online tests skipped")
