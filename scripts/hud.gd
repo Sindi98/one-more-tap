@@ -297,6 +297,9 @@ func show_over(
 	var new_key := "DAILY_NEW_RECORD" if _daily > 0 else "NEW_RECORD"
 	_record.text = tr(new_key) if new_record else "%s  %d" % [tr(_best_key()), best]
 	_record.label_settings.font_color = _neon if new_record else MUTED
+	# A new record waits for the count and its pop (record_pop): see-through,
+	# so its row keeps its place and nothing below it moves.
+	_record.modulate.a = 0.0 if animate and new_record else 1.0
 	_new_record = new_record
 	_stats.text = stats
 	_unlocked.text = tr("NEW_STYLE") % ", ".join(unlocked)
@@ -335,6 +338,7 @@ func after_count(then: Callable) -> void:
 
 ## NEW RECORD pops: big when it beat an earlier best, smaller for a first score.
 func record_pop(big: bool) -> void:
+	_record.modulate.a = 1.0
 	_record.pivot_offset = _record.size * 0.5
 	var t := create_tween()
 	if big:
@@ -368,6 +372,7 @@ func show_result(
 	else:
 		_record.text = tr("BEST_IQ") % best_before if best_before > 0 else ""
 	_record.label_settings.font_color = _neon if new_record else MUTED
+	_record.modulate.a = 1.0
 	_new_record = new_record
 	_stats.text = tr("STATS_INTRUSO") % [correct, Intruso.TRAINS]
 	var notes := {"daily": "DAILY_COUNTED", "practice": "DAILY_PRACTICE"}

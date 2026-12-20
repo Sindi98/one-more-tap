@@ -473,6 +473,7 @@ func _test_shop_round_trip_is_quiet() -> void:
 	game._open_shop("extra")
 	game._on_shop_closed()
 	_check(game.state == game.State.OVER, "back on the game over")
+	_check(game.hud._record.modulate.a == 1.0, "NEW RECORD on screen, though the shop opened mid-count")
 	var on := _sounding(game)
 	_check(not game.sfx._record in on and not game.sfx._milestone in on, "no jingle again")
 	await _drop(game)
@@ -591,13 +592,18 @@ func _test_record_pop_shows_after_the_count() -> void:
 	_end_run(game, 137)
 	var biggest := 0.0
 	var early := false
+	var shown_early: bool = game.hud._record.modulate.a > 0.01
 	for i in 50:
 		await process_frame
 		biggest = maxf(biggest, game.hud._record.scale.x)
 		if game.sfx._record in _sounding(game) and not game.hud.count_done():
 			early = true
+		if game.hud._record.modulate.a > 0.01 and not game.hud.count_done():
+			shown_early = true
 	_check(biggest >= 1.1, "NEW RECORD pops where it can be seen (largest scale %.2f)" % biggest)
 	_check(not early, "its jingle waits for the count")
+	_check(not shown_early, "NEW RECORD is not on screen during the count (not shown, then popped)")
+	_check(game.hud._record.modulate.a == 1.0, "and stays on screen after its pop")
 	var r: Control = game.hud._record
 	_check(absf(r.pivot_offset.x - r.size.x * 0.5) < 1.0, "it grows from its middle (pivot %.0f of %.0f)" % [r.pivot_offset.x, r.size.x])
 	await _drop(game)
