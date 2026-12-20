@@ -935,8 +935,8 @@ func _best_key(m: String) -> String:
 
 
 func _load_save() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) == OK:
+	var cfg := SaveFile.read(SAVE_PATH)  # the copy if the save was cut (see SaveFile)
+	if cfg != null:
 		for m in MODES:
 			best[m] = int(cfg.get_value("score", _best_key(m), 0))
 		var iq: int = best["intruso"]
@@ -981,4 +981,6 @@ func _save() -> void:
 	daily.save_to(cfg)
 	shop.inventory.save_to(cfg)
 	cfg.set_value("hockey", "name", hockey.player_name)
-	cfg.save(SAVE_PATH)
+	var err := SaveFile.write(cfg, SAVE_PATH)
+	if err != OK:
+		push_warning("Save failed: %s" % error_string(err))

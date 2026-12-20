@@ -206,6 +206,7 @@ Con un tester di Play o l'account sandbox di Apple, su una build di release:
 - Uno stile comprato si indossa subito; disinstalla, reinstalla, apri il negozio: è ancora tuo (su iPhone, se non torna da solo, tocca RIPRISTINA).
 - Rimuovi annunci: niente interstitial né banner, spariscono le vite, CONTINUA usa i gettoni (10 in regalo). Chiudi e riapri il gioco: il modulo del consenso non compare più.
 - Finiti i gettoni, CONTINUA porta al negozio; comprati, si torna al game over e si continua.
+- Android, il backup del salvataggio: con il telefono collegato, `adb shell bmgr backupnow com.sindi98.onemoretap`, poi disinstalla e reinstalla il gioco. Record, gettoni e DINO aperto tornano.
 
 ## 8. Versione web su itch.io
 

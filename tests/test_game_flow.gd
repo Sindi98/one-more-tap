@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless tests of the whole game (scenes/main.tscn) outside INTRUSO: the
-## Android Back button, and the lives (with a fake ad backend). The game is driven by calling its own handlers, frame
+## Android Back button, the lives (with a fake ad backend), the save. The game is driven by calling its own handlers, frame
 ## by frame. The save files are put aside and restored, so a developer's save
 ## survives. Run from the project folder:
 ##   godot --headless --path . --script res://tests/test_game_flow.gd
@@ -31,6 +31,7 @@ func _initialize() -> void:
 	await _test_a_closed_video_is_not_a_free_run()
 	await _test_a_quick_fall_gives_the_life_back()
 	await _test_a_free_run_gives_nothing_back()
+	await _test_a_cut_save_is_read_from_its_copy()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -323,5 +324,33 @@ func _test_a_free_run_gives_nothing_back() -> void:
 	game._press()
 	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
 	_check(game.lives.count == 0, "a free run lost at once gives no life")
+	await _drop(game)
+
+
+# --- the save ----------------------------------------------------------------
+
+
+## The phone died while saving: the save is empty. The game reads its copy
+## instead of starting from zero, and saves whole again.
+func _test_a_cut_save_is_read_from_its_copy() -> void:
+	_remove_saves()
+	var game = await _game()
+	game.best["zigzag"] = 57
+	game.shop.inventory.tokens = 27
+	game._save()
+	game.best["zigzag"] = 58
+	game._save()
+	await _drop(game)
+	_check(FileAccess.file_exists(SAVE + ".bak"), "the save before is kept as a copy")
+	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	f.close()  # empty, as after a power cut
+	game = await _game()
+	_check(game.best["zigzag"] == 57, "the record comes back from the copy (got %d)" % game.best["zigzag"])
+	_check(game.shop.inventory.tokens == 27, "and the tokens bought")
+	_check(FileAccess.file_exists("user://save.broken.cfg"), "the empty save is kept aside")
+	game._save()
+	var cfg := ConfigFile.new()
+	_check(cfg.load(SAVE) == OK and int(cfg.get_value("score", "best", 0)) == 57, "the next save is whole again")
+	_check(int(cfg.get_value("meta", "version", 0)) == SaveFile.VERSION, "with its version")
 	await _drop(game)
 
