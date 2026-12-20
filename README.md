@@ -192,6 +192,9 @@ I due plugin (licenza MIT) sono già nel progetto, con i file nativi per Android
 | `scripts/admob_backend.gd` | Unico file che usa il plugin AdMob: consenso, avvio SDK, caricamento e visualizzazione |
 | `scripts/ad_pacing.gd` | Regole pure su quando mostrare un interstitial |
 | `scripts/lives.gd` | Regole pure delle vite: una a partita, ritorno col tempo, ricarica |
+| `scripts/feel.gd` | La matematica condivisa del "feel": scossa che sfuma (trauma), schiacciamento che torna rotondo, quanto cresce una serie di PERFETTO, il rosso del pericolo che diventa bianco su un tema rosso |
+| `scripts/pad_button.gd` | Pulsante che prende i tocchi un po' oltre quello che disegna: un tocco che lo manca di poco, o cade nello spazio tra due pulsanti, lo preme invece di far partire una partita |
+| `default_bus_layout.tres` | I bus audio: Music, SFX e un limitatore sul Master |
 | `scripts/save_file.gd` | Il salvataggio scritto in modo sicuro: prima un file temporaneo, riletto prima di prendere il posto del vecchio in un colpo solo (con il telefono pieno non tocca niente); il precedente, se è buono, resta come copia (`save.cfg.bak`); se il salvataggio è vuoto o tagliato si legge la copia, e quello rotto si mette da parte (`save.broken.cfg`) |
 | `scripts/lives_view.gd` | Cuori disegnati in codice, col tempo che manca alla prossima vita |
 | `scripts/iq_bar.gd` | La scala del QI sul risultato di INTRUSO, con le fasce e il record di prima |
@@ -213,6 +216,12 @@ I due plugin (licenza MIT) sono già nel progetto, con i file nativi per Android
 | `tests/test_intruso.gd` | Test headless delle regole di INTRUSO: i 24 treni, i tocchi, gli esiti, il QI |
 | `tests/test_intruso_view.gd` | Test headless del disegno di INTRUSO: anello, posizioni, niente vagoni prima della partenza e in pausa |
 | `tests/test_intruso_flow.gd` | Test di INTRUSO nel gioco intero: un test fino al QI, risultato, sfida del giorno, condivisione |
+| `tests/test_feel.gd` | Test headless della matematica del feel: scossa liscia che sfuma, schiacciamento, serie, colore del pericolo |
+| `tests/test_feel_flow.gd` | Il feel nel gioco intero: la caduta che si ferma un attimo, le serie, gli atterraggi, il pulsante di pausa e il 3-2-1, la fine della partita (suono dopo l'annuncio, record solo battendone uno vero, suoni del QI per fascia) |
+| `tests/test_sfx.gd` | Test della scala dei PERFETTO: oltre la 13ª nota continua a muoversi, e sale più piano di volume |
+| `tests/test_hit_areas.gd` | Le aree di tocco dei pulsanti: almeno 48 dp, mai sovrapposte, su tre forme di schermo; un tocco tra due pulsanti ne preme uno |
+| `tests/test_settings.gd` | SUONO a tre stati, VIBRA, il salvataggio e i salvataggi vecchi con `muted` |
+| `tests/test_music.gd` | La musica: i file delle liste, la dissolvenza, la ripresa di una lista, gli stati |
 | `tests/test_game_flow.gd` | Test del gioco intero: il tasto Indietro di Android su ogni schermata, le vite con un finto backend degli annunci (`tests/fake_ads.gd`) |
 | `tests/test_hockey.gd` | Test headless delle regole di AIR HOCKEY |
 | `tests/test_lobby.gd` | Test headless delle lobby, dei codici e degli annunci in rete |
@@ -260,6 +269,12 @@ godot --headless --path . --script res://tests/test_intruso.gd
 godot --headless --path . --script res://tests/test_intruso_view.gd
 godot --headless --path . --script res://tests/test_intruso_flow.gd
 godot --headless --path . --script res://tests/test_game_flow.gd
+godot --headless --path . --script res://tests/test_feel.gd
+godot --headless --path . --script res://tests/test_feel_flow.gd
+godot --headless --path . --script res://tests/test_sfx.gd
+godot --headless --path . --script res://tests/test_hit_areas.gd
+godot --headless --path . --script res://tests/test_settings.gd
+godot --headless --path . --script res://tests/test_music.gd
 ```
 
 Oppure tutti insieme: `tools/run_tests.sh` (o `tools/run_tests.sh /percorso/di/godot`). Fallisce anche quando un test scrive `SCRIPT ERROR` o non arriva a scrivere `all tests passed`: Godot esce con 0 dopo un errore di runtime, e l'errore ferma solo la funzione in cui succede, quindi i controlli dopo verrebbero saltati senza dirlo. Un test bloccato viene fermato dopo 5 minuti (`TEST_TIMEOUT` per cambiarli), dove c'è il comando `timeout`. Le parti che un test non ha potuto fare (per esempio le prove online senza il relay avviato) sono scritte sotto il suo `ok`.
