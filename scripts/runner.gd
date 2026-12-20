@@ -7,9 +7,13 @@ extends RunRules
 ## birds; the high birds fly over a dino that stays on the ground. The score is
 ## the distance run.
 ##
-## It never stops getting harder: as the score grows the dino speeds up, birds
-## and large cacti come more often, and the time to react and the margin to
-## jump shrink, more and more slowly, towards limits that stay playable.
+## The first OPEN_POINTS teach: a wider margin to jump that blends into the
+## usual curve. From then on it never stops getting harder: as the score grows
+## the dino speeds up, birds and large cacti come more often, and the time to
+## react and the margin to jump shrink, more and more slowly, towards limits
+## that stay playable. From K_FROM points the jump also gets quicker with the
+## speed, at the same height, so the time to take off keeps shrinking instead
+## of growing as a jump covers more road.
 ## Further on come groups of four cacti and chains: obstacles right after a
 ## landing, to clear in rhythm.
 ## x grows to the right; heights grow upward from the ground, in pixels.
@@ -36,7 +40,8 @@ const HIT_INSET := 3.0  ## obstacles can be hit a bit inside their drawing too
 const GRAVITY := 2300.0
 const JUMP_V := 620.0
 const K_FROM := 300.0  ## score from whose speed on the jump gets quicker (same height)
-const K_END := 1.35  ## how much quicker at top speed: air time divided by this
+const K_END := 1.5  ## how much quicker at top speed: air time divided by this
+const K_SHAPE := 0.8  ## how k grows with the speed: below 1, a little sooner than in a straight line
 const JUMP_BUFFER := 0.12  ## a tap this close before landing jumps on landing
 const POINTS_PER_PX := 0.04
 const MILESTONE := 100  ## a "ding" every 100 points
@@ -54,7 +59,7 @@ const GAP_EXTRA_END := 0.35
 ## Seconds in which a take-off clears an obstacle, at least: as it shrinks,
 ## wider groups of cacti fit.
 const MIN_WINDOW_START := 0.12
-const MIN_WINDOW_END := 0.08
+const MIN_WINDOW_END := 0.1  ## with the quicker jump, a lower floor let groups in at a step
 const OPEN_WINDOW := 0.22  ## the smallest window at the start of a run: the teaching stretch
 const OPEN_POINTS := 300.0  ## score by which the teaching stretch has blended into the usual curve
 const LARGE_START := 0.4  ## chance that a group is of large cacti
@@ -214,7 +219,7 @@ func air_time(v: float) -> float:
 func jump_scale(v: float) -> float:
 	var v_from := _toward(V_START, V_END, K_FROM, V_POINTS)
 	var frac := clampf((v / unit - v_from) / (V_END - v_from), 0.0, 1.0)
-	return 1.0 + (K_END - 1.0) * frac
+	return 1.0 + (K_END - 1.0) * pow(frac, K_SHAPE)
 
 
 ## Gravity of a jump at speed v (px/s², scaled): k² times the usual.
