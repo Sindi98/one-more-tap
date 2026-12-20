@@ -42,6 +42,9 @@ const RESULT_LOCK := 1.0  ## INTRUSO: RETRY waits this long; a tap on the screen
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
 const REFUND_TIME := 5.0  ## a run lost this soon gives its life back: a fumble is free
+## A Back this soon after the last is the same press held down: Android sends
+## it again when Back is held a little long.
+const BACK_REPEAT := 0.5
 const SAVE_PATH := "user://save.cfg"
 
 var mode := "zigzag"
@@ -72,6 +75,8 @@ var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a ra
 var _run_counts := true
 var _run_time := 0.0  ## seconds played in this run, pauses left out
 var _life_spent := false  ## this run used a life (not a free run with no video to watch)
+var _last_back_ms := -100000  ## when Android's Back was last heard (msec)
+var _resume_revive := false  ## paused from REVIVE: a tap goes back to "tap when ready"
 
 @onready var camera: Camera2D = $Camera2D
 @onready var views := {"zigzag": $World, "tower": $Tower, "runner": $Runner, "intruso": $Intruso}
@@ -217,11 +222,16 @@ func _notification(what: int) -> void:
 	# Phone call, notification shade, app switch: pause instead of losing the run.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		if state == State.PLAYING:
+			_resume_revive = false
 			_set_state(State.PAUSED)
 			hud.show_pause()
 	# Android Back (button or edge swipe): one step back, never out of a run.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		_back(true)
+		var now := Time.get_ticks_msec()
+		var held := now - _last_back_ms < BACK_REPEAT * 1000.0
+		_last_back_ms = now  # a press held down keeps repeating: each repeat counts as held
+		if not held:
+			_back(true)
 	# Back after midnight, with the game left open: that is another day too.
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
 		_visit_today()
@@ -237,8 +247,13 @@ func _press() -> void:
 		State.PLAYING:
 			run.tap()
 		State.PAUSED:
-			_set_state(State.PLAYING)
-			hud.show_playing()
+			if _resume_revive:
+				_resume_revive = false
+				_set_state(State.REVIVE)  # the camera settles again before the run goes on
+				hud.show_revive()
+			else:
+				_set_state(State.PLAYING)
+				hud.show_playing()
 		State.OVER:
 			# An INTRUSO result is not thrown away by a tap: RETRY only.
 			if not _is_test() and _state_time >= RESTART_LOCK:
@@ -257,10 +272,12 @@ func _back(system: bool) -> void:
 		State.READY:
 			if system:
 				quit_asked.emit()
-		State.PLAYING:
+		State.PLAYING, State.REVIVE:
+			# After a continue too: the token or the video is not thrown away.
+			_resume_revive = state == State.REVIVE
 			_set_state(State.PAUSED)
 			hud.show_pause()
-		State.PAUSED, State.REVIVE:
+		State.PAUSED:
 			_set_mode(mode)  # the run is left; a fresh one waits on the start screen
 		State.OVER, State.NO_LIVES:
 			_on_menu_pressed()  # as MODES: waits the same moment after a fall or a result

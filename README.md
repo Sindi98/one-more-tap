@@ -10,6 +10,8 @@ Gioco arcade verticale a un dito, Godot 4.7 / GDScript. Tre modalità infinite (
 
 Su desktop: clic sinistro, Spazio, Invio o Freccia su. Su telefono: tap ovunque.
 
+**Indietro** (il tasto o il gesto di Android, Esc su desktop e web) fa un passo indietro, come i pulsanti sullo schermo: in partita mette in pausa (anche nell'attesa dopo CONTINUA, così il gettone o il video non vanno persi), e premuto di nuovo lascia la partita per la schermata iniziale; dal game over e dal risultato del QI torna alla schermata iniziale, chiude il negozio, in AIR HOCKEY fa come INDIETRO o ESCI (in partita lo chiede due volte). Solo nella schermata iniziale Indietro chiude il gioco (Esc no). Tenuto premuto conta una volta sola.
+
 ## Regole
 
 La modalità si sceglie con i pulsanti in basso nella schermata iniziale; dal game over il pulsante MODALITÀ riporta lì. Ogni modalità ha il suo record e il gioco ricorda l'ultima scelta. Sopra le modalità ci sono STILI (il negozio), SFIDA (la sfida del giorno) e AIR HOCKEY.

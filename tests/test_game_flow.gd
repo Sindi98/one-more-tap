@@ -26,6 +26,8 @@ func _initialize() -> void:
 	await _test_back_closes_the_shop()
 	await _test_back_leaves_air_hockey()
 	_test_back_in_a_hockey_match_asks_twice()
+	await _test_back_after_a_continue_pauses()
+	await _test_holding_back_counts_once()
 	await _test_no_video_never_blocks()
 	await _test_a_video_still_refills()
 	await _test_a_closed_video_is_not_a_free_run()
@@ -90,8 +92,15 @@ func _never(_game) -> void:
 	pass
 
 
-## Android Back, as the system sends it.
+## Android Back, pressed on purpose: long enough after the last one that it
+## is not the same press held down (Android repeats a held Back).
 func _back(game) -> void:
+	game._last_back_ms = -100000
+	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+
+
+## Android Back as the system repeats it when it is held a little long.
+func _back_repeat(game) -> void:
 	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 
 
@@ -223,6 +232,49 @@ func _test_back_in_a_hockey_match_asks_twice() -> void:
 	panel.go_back()
 	_check(left[0] == 1, "the second leaves the match")
 	panel.queue_free()
+
+
+## After CONTINUA, the run waits for a tap: Back there pauses like in a run,
+## and does not throw away the token or the video just paid for.
+func _test_back_after_a_continue_pauses() -> void:
+	var game = await _game()
+	if game.mode != "zigzag":
+		game._on_mode_pressed("zigzag")
+	game.shop.inventory.tokens = 3
+	game._press()
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	var run = game.run
+	run.score = 20  # worth a continue
+	game._state_time = 1.0
+	game._on_continue_pressed()
+	_check(game.state == game.State.REVIVE and game.shop.inventory.tokens == 2, "a token continues the run")
+	_back(game)
+	_check(game.state == game.State.PAUSED and game.run == run, "Back after the continue pauses, the run kept")
+	_check(game.run.score == 20, "with its score")
+	game._press()
+	_check(game.state == game.State.REVIVE, "a tap goes back to 'tap when ready', not straight into the run")
+	game._state_time = 1.0
+	game._press()
+	_check(game.state == game.State.PLAYING and game.run == run, "then the run goes on")
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	game._press()
+	_check(game.state == game.State.PLAYING, "a later pause in the run resumes into the run")
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	await _drop(game)
+
+
+## Held a little long, Android sends Back twice: that is one press, not
+## "pause" and then "leave".
+func _test_holding_back_counts_once() -> void:
+	var game = await _game()
+	game._press()
+	var run = game.run
+	_back(game)
+	_back_repeat(game)
+	_check(game.state == game.State.PAUSED and game.run == run, "a held Back only pauses")
+	_back(game)
+	_check(game.state == game.State.READY, "Back pressed again leaves the run")
+	await _drop(game)
 
 
 # --- lives -------------------------------------------------------------------
