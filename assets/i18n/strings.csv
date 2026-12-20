@@ -35,6 +35,9 @@ TAP_TO_RETRY,tap the screen to retry,tocca lo schermo per riprovare,toca la pant
 OR_TAP,or tap the screen,oppure tocca lo schermo,o toca la pantalla,ou toque na tela,oder tippe irgendwo,ou touche l'écran
 PAUSED,PAUSED,PAUSA,PAUSA,PAUSA,PAUSE,PAUSE
 TAP_TO_RESUME,Tap to resume,Tocca per riprendere,Toca para seguir,Toque para continuar,Tippe zum Fortsetzen,Touche pour reprendre
+RESUME,RESUME,RIPRENDI,REANUDAR,RETOMAR,FORTSETZEN,REPRENDRE
+END_RUN,END RUN,TERMINA,TERMINAR,ENCERRAR,BEENDEN,TERMINER
+END_TEST,END TEST,TERMINA IL TEST,TERMINAR TEST,ENCERRAR TESTE,TEST BEENDEN,FIN DU TEST
 ONE_MORE,ONE MORE,ANCORA UNA,UNA MÁS,MAIS UMA,NOCH EINE,ENCORE UNE
 TAP_WHEN_READY,Tap when you're ready,Tocca quando sei pronto,Toca cuando estés listo,Toque quando quiser,"Tippe, wenn du bereit bist",Touche quand tu es prêt
 STARTS_SLOW,the ball starts off slow,la pallina riparte piano,la bola arranca despacio,a bola volta devagar,der Ball startet langsam,la balle repart doucement

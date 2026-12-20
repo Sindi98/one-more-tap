@@ -289,7 +289,9 @@ func _test_back_after_a_continue_pauses() -> void:
 	_check(game.state == game.State.PLAYING and game.run == run, "then the run goes on")
 	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	game._press()
-	_check(game.state == game.State.PLAYING, "a later pause in the run resumes into the run")
+	_check(game.state == game.State.COUNTDOWN, "a later pause in the run resumes into the run, after a 3-2-1")
+	_frames(game, ceili(3 * game.COUNT_STEP / DT) + 1)
+	_check(game.state == game.State.PLAYING and game.run == run, "the same run")
 	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
 	await _drop(game)
 

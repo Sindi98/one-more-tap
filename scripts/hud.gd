@@ -19,6 +19,9 @@ signal app_pressed  ## web version: go to the page with the store links
 signal shop_pressed  ## STILI on the start screen
 signal hockey_pressed  ## AIR HOCKEY on the start screen: its lobbies
 signal daily_pressed  ## DAILY on the start screen: today's track, or back to random ones
+signal pause_pressed  ## the pause button, in a run
+signal resume_pressed  ## RESUME on the pause screen
+signal end_pressed  ## END RUN (END TEST) on the pause screen, pressed twice
 
 const INK := UiKit.INK
 const MUTED := UiKit.MUTED
@@ -123,6 +126,13 @@ var _menu: Button
 var _share: Button
 var _pause: Control
 var _pause_box: VBoxContainer
+var _pause_button: PadButton  ## top left, in a run only
+var _resume_button: PadButton
+var _end_button: PadButton
+var _end_until := 0  ## msec: END was pressed once, a second press before this ends the run
+var _count: Control  ## the 3-2-1 over the frozen run
+var _count_label: Label
+var _count_tween: Tween
 var _revive: Control
 var _revive_box: VBoxContainer
 var _no_lives: Control
@@ -164,6 +174,8 @@ func _ready() -> void:
 	_root.add_child(lobby_panel)
 	_build_mute()
 	_build_privacy()
+	_build_pause_button()
+	_build_count()
 	_card = ShareCard.new(_display, _body, _body_bold)
 	add_child(_card)
 	_apply_safe_area()
@@ -191,16 +203,33 @@ func show_start(best: int, notice := "") -> void:
 func show_playing() -> void:
 	_set_panel(null)
 	_top.visible = true
+	_pause_button.visible = true
 
 
 func show_pause() -> void:
 	_set_panel(_pause)
+	_end_until = 0
+	_end_button.text = tr("END_TEST") if _mode == "intruso" else tr("END_RUN")
+
+
+## The 3-2-1 before a paused run goes on: the run frozen behind, the number big.
+func show_countdown(n: int) -> void:
+	_set_panel(_count)
+	_top.visible = true
+	_count_label.text = str(n)
+	_count_label.pivot_offset = _count_label.size * 0.5
+	if _count_tween:
+		_count_tween.kill()
+	_count_tween = create_tween()
+	var pt := _count_tween.tween_property(_count_label, "scale", Vector2.ONE, 0.25)
+	pt.from(Vector2(1.4, 1.4)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## After a rewarded video: the ball is back, waiting for a tap.
 func show_revive() -> void:
 	_set_panel(_revive)
 	_top.visible = false
+	_pause_button.visible = true
 
 
 ## Out of lives: watch a video, wait, or go back to the menu.
@@ -479,6 +508,7 @@ func set_hue(hue: float) -> void:
 	UiKit.style_button(_retry, _display, 40, _neon)
 	UiKit.style_button(_continue, _display, 40, _neon)
 	UiKit.style_button(_refill, _display, 40, _neon)
+	UiKit.style_button(_resume_button, _display, 40, _neon)
 	UiKit.style_button(_styles, _display, 28, _neon)
 	UiKit.style_button(_hockey, _display, 28, _neon)
 	_style_daily()
@@ -662,6 +692,60 @@ func _build_pause() -> void:
 	_pause_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_pause_box.add_child(UiKit.label(tr("PAUSED"), _display, 88, INK, true))
 	_pause_box.add_child(UiKit.label(tr("TAP_TO_RESUME"), _body, 30, MUTED))
+	_pause_box.add_child(UiKit.spacer(40))
+	# Both act on release, as RETRY: on press the panel would go before the
+	# touch that pressed them is over, and the touch could reach the run.
+	_resume_button = UiKit.pad_button(tr("RESUME"), Vector2(BUTTON_W, 104))
+	_resume_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_resume_button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	_resume_button.pressed.connect(func() -> void: resume_pressed.emit())
+	UiKit.style_button(_resume_button, _display, 40, _neon)
+	_pause_box.add_child(_resume_button)
+	_pause_box.add_child(UiKit.spacer(30))
+	_end_button = UiKit.pad_button(tr("END_RUN"), Vector2(MODE_BUTTON_W * 1.3, 72))
+	_end_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_end_button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	_end_button.margins = Vector4(0.0, 12.0, 0.0, 12.0)  # 72 tall: 96 to the touch
+	_end_button.pressed.connect(_on_end)
+	UiKit.style_button(_end_button, _display, 26, MUTED)
+	_pause_box.add_child(_end_button)
+
+
+## END asks once more, like LEAVE in an AIR HOCKEY match: a stray tap must not
+## throw the run away.
+func _on_end() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _end_until:
+		_end_until = 0
+		end_pressed.emit()
+		return
+	_end_until = now + int(LobbyPanel.CONFIRM_TIME * 1000.0)
+	_end_button.text = tr("LEAVE_SURE")
+	get_tree().create_timer(LobbyPanel.CONFIRM_TIME).timeout.connect(
+		func() -> void:
+			if _end_until != 0 and Time.get_ticks_msec() >= _end_until:
+				_end_button.text = tr("END_TEST") if _mode == "intruso" else tr("END_RUN")
+	)
+
+
+## Two bars in the top left corner, in a run only: the one way to pause on
+## purpose on an iPhone, which has no Back.
+func _build_pause_button() -> void:
+	_pause_button = UiKit.pad_button("II", Vector2.ZERO)
+	_pause_button.visible = false
+	UiKit.on_press(_pause_button, func() -> void: pause_pressed.emit())
+	UiKit.style_button(_pause_button, _display, 24, MUTED)
+	_root.add_child(_pause_button)
+
+
+func _build_count() -> void:
+	_count = UiKit.panel(_root)
+	_count_label = UiKit.label("", _display, 200, _neon, true)
+	_neon_labels.append(_count_label)
+	_count.add_child(_count_label)
+	_count_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_count_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_count_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 
 func _build_revive() -> void:
@@ -728,7 +812,12 @@ func _build_privacy() -> void:
 
 
 func _apply_safe_area() -> void:
-	var inset := _safe_insets()
+	_layout(_safe_insets())
+
+
+## The layout for these safe-area insets (x = right, y = top, z = left, w =
+## bottom), in viewport units.
+func _layout(inset: Vector4) -> void:
 	# Boxes are anchored to the top edge; they grow downward to fit their content.
 	_place_top(_top, 36.0 + inset.y)
 	_place_top(_start_box, 110.0 + inset.y)
@@ -752,6 +841,13 @@ func _apply_safe_area() -> void:
 	_mute.offset_top = 20.0 + inset.y
 	_mute.offset_bottom = _mute.offset_top + h
 	_pad_buttons(inset, h)
+	# The pause button sits where PRIVACY does on the menus (hidden in a run).
+	var p := h
+	_pause_button.offset_left = 20.0 + inset.z
+	_pause_button.offset_right = _pause_button.offset_left + p
+	_pause_button.offset_top = 20.0 + inset.y
+	_pause_button.offset_bottom = _pause_button.offset_top + p
+	_pause_button.margins = Vector4(20.0 + inset.z, 20.0 + inset.y, 16.0, 16.0)  # 96 to the touch
 	# The consent form (ads) and the app link (web version) never show together;
 	# the way out of a hockey match shows alone.
 	for slot in [[_privacy, 0], [_consent, 1], [_app, 1], [lobby_panel.exit, 0]]:
@@ -817,8 +913,9 @@ func _safe_insets() -> Vector4:
 
 
 func _set_panel(panel: Control) -> void:
-	for p in [_start, _over, _pause, _revive, _no_lives, shop_panel, lobby_panel]:
+	for p in [_start, _over, _pause, _revive, _no_lives, _count, shop_panel, lobby_panel]:
 		p.visible = p == panel
+	_pause_button.visible = false  # show_playing and show_revive show it
 	_privacy.visible = panel == _start or panel == _over or panel == _pause
 	# SOUND shows in a run too, over the game: there it takes no extra touches.
 	_on_menu = panel in [_start, _over, _pause, _no_lives]

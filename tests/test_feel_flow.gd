@@ -30,6 +30,14 @@ func _initialize() -> void:
 	await _test_landing_squashes("tower")
 	await _test_landing_squashes("runner")
 	await _test_turn_squashes()
+	await _test_pause_button_shows_only_in_a_run()
+	await _test_pause_button_touch_is_not_a_game_tap()
+	for size in [Vector2i(720, 1280), Vector2i(720, 1600), Vector2i(960, 1280)]:
+		await _test_pause_button_fits(size)
+	await _test_resume_counts_down()
+	await _test_countdown_hides_intruso_train()
+	await _test_end_asks_twice()
+	_test_new_texts_fit()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -233,3 +241,160 @@ func _test_turn_squashes() -> void:
 	_check(view.squash.busy(), "zigzag: a turn squashes the ball")
 	_check(game.trauma.value == 0.0, "zigzag: and does not shake")
 	await _drop(game)
+
+
+# --- pause -----------------------------------------------------------------------
+
+
+func _test_pause_button_shows_only_in_a_run() -> void:
+	var game = await _game()
+	var pause: Control = game.hud._pause_button
+	_check(not pause.is_visible_in_tree(), "start screen: no pause button (the tap that starts a run can't hit it)")
+	game._press()
+	_check(pause.is_visible_in_tree(), "in a run: the pause button")
+	game._on_pause_pressed()
+	_check(game.state == game.State.PAUSED and not pause.is_visible_in_tree(), "it pauses, and hides on the pause screen")
+	game._on_end_pressed()
+	game._on_end_pressed()
+	game.shop.inventory.tokens = 3
+	game._press()
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	_check(not pause.is_visible_in_tree(), "game over: no pause button")
+	game.run.score = 20
+	game._state_time = 1.0
+	game._on_continue_pressed()
+	_check(game.state == game.State.REVIVE and pause.is_visible_in_tree(), "after CONTINUE, waiting for the tap: the pause button")
+	await _drop(game)
+
+
+func _touch(at: Vector2) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventScreenTouch.new()
+		ev.position = at
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+		await process_frame
+
+
+## A touch on the pause button is the button's, never a turn.
+func _test_pause_button_touch_is_not_a_game_tap() -> void:
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED  # touches in viewport pixels
+	root.size = Vector2i(720, 1280)
+	await process_frame
+	var game = await _game()
+	game._press()
+	var turns: int = game.run.turns
+	var dir: int = game.run.ball_dir
+	await _touch(game.hud._pause_button.get_global_rect().get_center())
+	_check(game.state == game.State.PAUSED, "the touch pauses (state %d)" % game.state)
+	_check(game.run.turns == turns and game.run.ball_dir == dir, "and the ball did not turn")
+	await _drop(game)
+
+
+## With a notch (a top inset of 60), on tall and wide screens: inside the
+## screen, clear of the score and of SOUND.
+func _test_pause_button_fits(size: Vector2i) -> void:
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	root.size = size
+	await process_frame
+	var game = await _game()
+	game._press()
+	game.hud._layout(Vector4(0.0, 60.0, 0.0, 0.0))
+	await process_frame
+	var r: Rect2 = game.hud._pause_button.hit_rect()
+	var view := Rect2(Vector2.ZERO, Vector2(size))
+	_check(view.encloses(r), "%s: the pause button is on the screen (%s)" % [size, r])
+	_check(game.hud._pause_button.get_global_rect().position.y >= 60.0, "%s: below the notch" % size)
+	_check(r.size.x >= 96.0 and r.size.y >= 96.0, "%s: 48 dp to the touch (%s)" % [size, r.size])
+	var score: Label = game.hud._score
+	var font: Font = score.label_settings.font
+	var w: float = font.get_string_size("00000", HORIZONTAL_ALIGNMENT_LEFT, -1, score.label_settings.font_size).x
+	var text := Rect2(score.get_global_rect().get_center() - Vector2(w * 0.5, score.size.y * 0.5), Vector2(w, score.size.y))
+	_check(not r.intersects(text), "%s: clear of the score" % size)
+	_check(not r.intersects(game.hud._mute.hit_rect()), "%s: clear of SOUND" % size)
+	_check(not game.hud.lobby_panel.exit.is_visible_in_tree(), "%s: AIR HOCKEY's LEAVE, in the same corner, is not shown with it" % size)
+	await _drop(game)
+	root.size = Vector2i(720, 1280)
+	await process_frame
+
+
+func _test_resume_counts_down() -> void:
+	var game = await _game()
+	game._press()
+	var run = game.run
+	game._on_pause_pressed()
+	game._on_resume_pressed()
+	_check(game.state == game.State.COUNTDOWN, "RESUME starts the 3-2-1")
+	var seen := []
+	var frames := 0
+	while game.state == game.State.COUNTDOWN and frames < 600:
+		var n: String = game.hud._count_label.text
+		if seen.is_empty() or seen[seen.size() - 1] != n:
+			seen.append(n)
+		game._press()
+		_check(game.run == run and game.state in [game.State.COUNTDOWN, game.State.PLAYING], "a tap in the 3-2-1 does nothing")
+		game._process(DT)
+		frames += 1
+	_check(seen == ["3", "2", "1"], "it shows 3, 2, 1 (got %s)" % [seen])
+	_check(absi(frames - roundi(3 * game.COUNT_STEP / DT)) <= 1, "and lasts %.1f s (%d frames)" % [3 * game.COUNT_STEP, frames])
+	_check(game.state == game.State.PLAYING and game.run == run, "then the same run goes on")
+	game._on_pause_pressed()
+	game._on_resume_pressed()
+	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	for i in 3:
+		game._process(DT)
+	_check(game.state == game.State.PAUSED, "Back in the 3-2-1 pauses again")
+	await _drop(game)
+
+
+func _test_countdown_hides_intruso_train() -> void:
+	var game = await _game("intruso")
+	game._press()
+	var judged := []
+	game.run.judged.connect(func(i: int, _r: String, _ok: bool) -> void: judged.append(i))
+	_run(game, _never, func() -> bool: return game.run.in_ring() >= 1)
+	game._on_pause_pressed()
+	game._on_resume_pressed()
+	var hidden := true
+	while game.state == game.State.COUNTDOWN:
+		game._press()
+		game._process(DT)
+		hidden = hidden and (game.state != game.State.COUNTDOWN or game.views["intruso"].paused)
+	_check(hidden, "the wagons stay hidden through the 3-2-1")
+	game._process(DT)
+	_check(not game.views["intruso"].paused, "and show on 'go'")
+	_check(judged.is_empty(), "no tap in the 3-2-1 answered a train")
+	await _drop(game)
+
+
+func _test_end_asks_twice() -> void:
+	var game = await _game()
+	game._press()
+	game._on_pause_pressed()
+	var end: Button = game.hud._end_button
+	_check(end.text == tr("END_RUN"), "END RUN in a run")
+	end.pressed.emit()
+	_check(game.state == game.State.PAUSED and end.text == tr("LEAVE_SURE"), "the first press asks: SURE?")
+	end.pressed.emit()
+	_check(game.state == game.State.READY, "the second leaves the run")
+	await _drop(game)
+	game = await _game("intruso")
+	game._press()
+	game._on_pause_pressed()
+	_check(game.hud._end_button.text == tr("END_TEST"), "END TEST in INTRUSO")
+	await _drop(game)
+
+
+## Each new button's words fit it, in every language.
+func _test_new_texts_fit() -> void:
+	var hud_script := load("res://scripts/hud.gd")
+	var font: Font = UiKit.load_font(UiKit.DISPLAY_FONT)
+	var cases := [["RESUME", hud_script.BUTTON_W, 40], ["END_RUN", hud_script.MODE_BUTTON_W * 1.3, 26], ["END_TEST", hud_script.MODE_BUTTON_W * 1.3, 26]]
+	for locale in ["en", "it", "es", "pt", "de", "fr"]:
+		TranslationServer.set_locale(locale)
+		for c in cases:
+			var text := tr(c[0])
+			var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, c[2]).x
+			_check(text != c[0] or locale == "en", "%s: %s is translated" % [locale, c[0]])
+			_check(w <= c[1] - 24.0, "%s: %s (%s) fits: %.0f of %.0f" % [locale, c[0], text, w, c[1] - 24.0])
+	TranslationServer.set_locale("en")

@@ -10,6 +10,8 @@ Gioco arcade verticale a un dito, Godot 4.7 / GDScript. Tre modalità infinite (
 
 Su desktop: clic sinistro, Spazio, Invio o Freccia su. Su telefono: tap ovunque.
 
+**Pausa**: in partita, in alto a sinistra, c'è il pulsante di pausa (l'unico modo di mettere in pausa apposta su iPhone, che non ha Indietro). Nella pausa RIPRENDI (o un tocco sullo schermo) riparte dopo un 3-2-1 con la partita ferma (in INTRUSO il treno resta nascosto fino al via); TERMINA (TERMINA IL TEST in INTRUSO), toccato due volte, lascia la partita. La pausa arriva anche quando l'app va in background.
+
 **Indietro** (il tasto o il gesto di Android, Esc su desktop e web) fa un passo indietro, come i pulsanti sullo schermo: in partita mette in pausa (anche nell'attesa dopo CONTINUA, così il gettone o il video non vanno persi), e premuto di nuovo lascia la partita per la schermata iniziale; dal game over e dal risultato del QI torna alla schermata iniziale, chiude il negozio, in AIR HOCKEY fa come INDIETRO o ESCI (in partita lo chiede due volte). Solo nella schermata iniziale Indietro chiude il gioco (Esc no). Tenuto premuto conta una volta sola.
 
 ## Regole

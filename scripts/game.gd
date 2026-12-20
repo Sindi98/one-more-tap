@@ -10,7 +10,8 @@ extends Node2D
 ## waiting for a tap. NO_LIVES: a run was asked for, none left. SHOP: the shop
 ## is open, from the start screen or the game over panel. HOCKEY: AIR HOCKEY
 ## is open, its lobbies or a match: HockeyGame has the screen and the input.
-enum State { READY, PLAYING, DYING, OVER, PAUSED, AD, REVIVE, NO_LIVES, SHOP, HOCKEY }
+## COUNTDOWN: the 3-2-1 after a pause, the run frozen and visible.
+enum State { READY, PLAYING, DYING, OVER, PAUSED, AD, REVIVE, NO_LIVES, SHOP, HOCKEY, COUNTDOWN }
 
 signal quit_asked  ## Back on the start screen: the game closes, as any Android app
 
@@ -42,6 +43,7 @@ const RESULT_LOCK := 1.0  ## INTRUSO: RETRY waits this long; a tap on the screen
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
 const REFUND_TIME := 5.0  ## a run lost this soon gives its life back: a fumble is free
+const COUNT_STEP := 0.6  ## seconds per number of the 3-2-1 before a paused run goes on
 ## Frames to wait, after Android asks to go back, for the Back key that came
 ## with it: only the key says whether it is the repeat Android sends for a
 ## Back held down (it may come a frame after the request).
@@ -83,6 +85,7 @@ var _back_asked := -1  ## the frame Android asked to go back; -1 when nothing wa
 var _back_key_frame := -100  ## the frame of the last Back key pressed
 var _back_key_echo := false  ## that key was a repeat: Back held down
 var _resume_revive := false  ## paused from REVIVE: a tap goes back to "tap when ready"
+var _count_shown := 0  ## the number of the 3-2-1 on screen
 
 @onready var camera: Camera2D = $Camera2D
 @onready var views := {"zigzag": $World, "tower": $Tower, "runner": $Runner, "intruso": $Intruso}
@@ -124,6 +127,9 @@ func _ready() -> void:
 	hud.shop_pressed.connect(_on_shop_pressed)
 	hud.hockey_pressed.connect(_on_hockey_pressed)
 	hud.daily_pressed.connect(_on_daily_pressed)
+	hud.pause_pressed.connect(_on_pause_pressed)
+	hud.resume_pressed.connect(_on_resume_pressed)
+	hud.end_pressed.connect(_on_end_pressed)
 	hockey.closed.connect(_on_hockey_closed)
 	hockey.changed.connect(_save)
 	hud.shop_panel.closed.connect(_on_shop_closed)
@@ -164,6 +170,15 @@ func _process(delta: float) -> void:
 		State.DYING:
 			if _state_time >= (TEST_END_PAUSE if _is_test() else DEATH_PAUSE):
 				_show_over()
+		State.COUNTDOWN:
+			var n := 3 - floori(_state_time / COUNT_STEP)
+			if n <= 0:
+				_set_state(State.PLAYING)
+				hud.show_playing()
+			elif n != _count_shown:
+				_count_shown = n
+				hud.show_countdown(n)
+				sfx.tick()
 		State.NO_LIVES:
 			lives.update(_now())
 			if lives.count > 0 or not lives_on:
@@ -208,7 +223,8 @@ func _process(delta: float) -> void:
 	view.hue = _hue
 	view.ball_look = _look("ball")
 	if view is IntrusoView:
-		(view as IntrusoView).paused = state == State.PAUSED  # no studying the train in a pause
+		# No studying the train in a pause, nor in the 3-2-1 after it.
+		(view as IntrusoView).paused = state == State.PAUSED or state == State.COUNTDOWN
 	hud.set_hue(_hue)
 
 	view.view_rect = Rect2(camera.position + shake_offset - size * 0.5, size)
@@ -240,7 +256,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	# Phone call, notification shade, app switch: pause instead of losing the run.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
-		if state == State.PLAYING:
+		if state == State.PLAYING or state == State.COUNTDOWN:
 			_resume_revive = false
 			_set_state(State.PAUSED)
 			hud.show_pause()
@@ -268,8 +284,12 @@ func _press() -> void:
 				_set_state(State.REVIVE)  # the camera settles again before the run goes on
 				hud.show_revive()
 			else:
-				_set_state(State.PLAYING)
-				hud.show_playing()
+				# A 3-2-1 with the run frozen and visible: back in at full speed
+				# with no warning could lose the run anyway.
+				_count_shown = 3
+				_set_state(State.COUNTDOWN)
+				hud.show_countdown(3)
+				sfx.tick()
 		State.OVER:
 			# An INTRUSO result is not thrown away by a tap: RETRY only.
 			if not _is_test() and _state_time >= RESTART_LOCK:
@@ -288,11 +308,8 @@ func _back(system: bool) -> void:
 		State.READY:
 			if system:
 				quit_asked.emit()
-		State.PLAYING, State.REVIVE:
-			# After a continue too: the token or the video is not thrown away.
-			_resume_revive = state == State.REVIVE
-			_set_state(State.PAUSED)
-			hud.show_pause()
+		State.PLAYING, State.REVIVE, State.COUNTDOWN:
+			_pause()
 		State.PAUSED:
 			_set_mode(mode)  # the run is left; a fresh one waits on the start screen
 		State.OVER, State.NO_LIVES:
@@ -302,6 +319,31 @@ func _back(system: bool) -> void:
 		State.HOCKEY:
 			hud.lobby_panel.go_back()
 		# DYING lasts a moment; an AD is on its own screen, which handles Back.
+
+
+## Into the pause screen, from a run, the moment after a continue (the token or
+## the video is not thrown away) or the 3-2-1.
+func _pause() -> void:
+	_resume_revive = state == State.REVIVE
+	_set_state(State.PAUSED)
+	hud.show_pause()
+
+
+## The pause button (top left, in a run).
+func _on_pause_pressed() -> void:
+	if state == State.PLAYING or state == State.REVIVE:
+		_pause()
+
+
+func _on_resume_pressed() -> void:
+	if state == State.PAUSED:
+		_press()
+
+
+## END RUN (END TEST), pressed twice: as Back twice, the run is left.
+func _on_end_pressed() -> void:
+	if state == State.PAUSED:
+		_set_mode(mode)
 
 
 ## Shows the mode's start screen with a fresh run behind it.
@@ -528,7 +570,7 @@ func _set_state(s: State) -> void:
 	hud.set_banner_height(ads.banner_height())
 	# Full music while a run is on, softer around it, none over an ad.
 	match state:
-		State.PLAYING, State.REVIVE:
+		State.PLAYING, State.REVIVE, State.COUNTDOWN:
 			# A test is for thinking: the music stays at the menu's volume.
 			music.set_mood(Music.Mood.MENU if _is_test() else Music.Mood.RUN)
 		State.AD:
