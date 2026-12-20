@@ -21,6 +21,8 @@ func _init() -> void:
 	_test_revive()
 	_test_revive_slows_then_recovers()
 	_test_never_stops_getting_harder()
+	_test_opening_ramp()
+	_test_first_obstacle_is_one_small_cactus()
 	_test_chains_and_big_groups()
 	_test_late_game_stays_fair()
 	_test_landed_signal()
@@ -286,16 +288,46 @@ func _test_never_stops_getting_harder() -> void:
 		_check(a1 < a0 if strict else a1 <= a0, "reaction stops shrinking at %d points" % (i * 10))
 		var w0: float = r.min_window_at(at)
 		var w1: float = r.min_window_at(at + step)
-		_check(w1 < w0 if strict else w1 <= w0, "window stops shrinking at %d points" % (i * 10))
+		var taught: bool = i * 10 < RunnerScript.OPEN_POINTS  # the teaching stretch is easier on purpose
+		_check(taught or (w1 < w0 if strict else w1 <= w0), "window stops shrinking at %d points" % (i * 10))
 		# Never easier than before the endless ramp: 0.006 px/s more per pixel
 		# up to 540, 0.36 s to react, a 0.12 s window.
 		var old_v := minf(OLD_V_MAX, 230.0 + at / r.unit * 0.006)
 		_check(v0 >= old_v * r.unit - 0.01, "slower than before at %d points" % (i * 10))
-		_check(a0 <= 0.36 and w0 <= 0.12, "more forgiving than before at %d points" % (i * 10))
+		_check(a0 <= 0.36 and (taught or w0 <= 0.12), "more forgiving than before at %d points" % (i * 10))
 	var far: float = 1e9
 	_check(r.speed_at(far) <= RunnerScript.V_END * r.unit, "speed stays below its limit")
 	_check(r.react_at(far) >= RunnerScript.REACT_END, "reaction stays above its limit")
 	_check(r.min_window_at(far) >= RunnerScript.MIN_WINDOW_END, "window stays above its limit")
+
+
+## The first 300 points teach: the smallest allowed window starts at 0.22 s and
+## blends smoothly into the usual curve, which it never goes below.
+func _test_opening_ramp() -> void:
+	var r = RunnerScript.new(720.0, 1)
+	var at := func(points: float) -> float: return points / RunnerScript.POINTS_PER_PX * r.unit
+	var usual := func(points: float) -> float:
+		return RunnerScript._toward(RunnerScript.MIN_WINDOW_START, RunnerScript.MIN_WINDOW_END, points, RunnerScript.MIX_POINTS)
+	_check(absf(r.min_window_at(at.call(0.0)) - 0.22) < 0.0001, "the opening starts at 0.22 s (got %.3f)" % r.min_window_at(at.call(0.0)))
+	var mid: float = lerpf(0.22, usual.call(150.0), 0.5)
+	_check(absf(r.min_window_at(at.call(150.0)) - mid) < 0.0001, "half way at 150 points (got %.3f, want %.3f)" % [r.min_window_at(at.call(150.0)), mid])
+	for p in [300.0, 450.0, 1000.0, 3000.0]:
+		_check(absf(r.min_window_at(at.call(p)) - usual.call(p)) < 0.0001, "the usual curve from 300 points (at %d)" % p)
+	for i in 30:
+		var w0: float = r.min_window_at(at.call(i * 10.0))
+		var w1: float = r.min_window_at(at.call(i * 10.0 + 10.0))
+		_check(absf(w1 - w0) <= 0.01, "the opening changes smoothly (%d points)" % (i * 10))
+		_check(w0 >= usual.call(i * 10.0) - 0.0001, "never below the usual curve (%d points)" % (i * 10))
+
+
+## The first obstacle of every run is one small cactus: the easiest jump.
+func _test_first_obstacle_is_one_small_cactus() -> void:
+	var bad := 0
+	for sd in range(1, 201):
+		var o = _layout(sd, 1).obstacles[0]
+		if o.kind != RunnerScript.Kind.SMALL or o.count != 1:
+			bad += 1
+	_check(bad == 0, "the first obstacle is one small cactus (%d of 200 runs start otherwise)" % bad)
 
 
 ## Obstacles generated far ahead, without running.

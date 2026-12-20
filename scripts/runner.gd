@@ -53,6 +53,8 @@ const GAP_EXTRA_END := 0.35
 ## wider groups of cacti fit.
 const MIN_WINDOW_START := 0.12
 const MIN_WINDOW_END := 0.08
+const OPEN_WINDOW := 0.22  ## the smallest window at the start of a run: the teaching stretch
+const OPEN_POINTS := 300.0  ## score by which the teaching stretch has blended into the usual curve
 const LARGE_START := 0.4  ## chance that a group is of large cacti
 const LARGE_END := 0.65
 const BIRDS_FROM := 250  ## score after which birds can appear
@@ -244,9 +246,14 @@ func react_at(at: float) -> float:
 	return _toward(REACT_START, REACT_END, _points(at), MIX_POINTS)
 
 
-## Seconds in which a take-off must clear every obstacle placed at `at`.
+## Seconds in which a take-off must clear every obstacle placed at `at`. The
+## first OPEN_POINTS teach: from OPEN_WINDOW, blending into the usual curve.
 func min_window_at(at: float) -> float:
-	return _toward(MIN_WINDOW_START, MIN_WINDOW_END, _points(at), MIX_POINTS)
+	var points := _points(at)
+	var usual := _toward(MIN_WINDOW_START, MIN_WINDOW_END, points, MIX_POINTS)
+	if points >= OPEN_POINTS:
+		return usual
+	return maxf(usual, lerpf(OPEN_WINDOW, usual, points / OPEN_POINTS))
 
 
 func _points(at: float) -> float:
