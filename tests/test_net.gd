@@ -18,6 +18,7 @@ func _initialize() -> void:
 	await _test_another_version_is_told_so()
 	await _test_same_version_online()
 	await _test_another_version_online()
+	await _test_online_host_away_a_moment()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -135,3 +136,32 @@ func _test_another_version_online() -> void:
 		else:
 			_check(heard["left"] == "version", "online, another version hears so (left: '%s')" % heard["left"])
 	await _drop([host, guest])
+
+
+## The host taps COPIA and pastes the invite in a chat: its app does not run
+## for a few seconds while the friend types the code. The friend must still
+## get in once the host is back, not give up and be asked about the Wi-Fi.
+func _test_online_host_away_a_moment() -> void:
+	var host := _phone("Host")
+	var guest := _phone("Guest")
+	var code := await _online_host(host)
+	if not code.is_empty():
+		var heard := _listen(guest)
+		var host_api: MultiplayerAPI = host.multiplayer
+		var guest_api: MultiplayerAPI = guest.multiplayer
+		multiplayer_poll = false  # this test polls each phone itself
+		guest.join_code(code)
+		var t := 0.0
+		while not heard["joined"] and heard["left"] == "" and t < 10.0:
+			guest_api.poll()
+			if t >= 5.0:
+				host_api.poll()  # back from the chat app after 5 s
+			await create_timer(1.0 / 60.0).timeout
+			t += 1.0 / 60.0
+		multiplayer_poll = true
+		if heard["left"] == "busy":
+			print("relay busy with joins from this address: online tests skipped, retry in a minute")
+		else:
+			_check(heard["joined"], "online, the guest waits for a host away for 5 s (left: '%s')" % heard["left"])
+	await _drop([host, guest])
+

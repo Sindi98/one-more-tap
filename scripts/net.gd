@@ -49,7 +49,11 @@ const ONLINE_TIMEOUT := 45.0  ## seconds: a relay on a free plan may need waking
 const AUTH_HELLO := "omt-net "
 const AUTH_OK := "ok"
 const AUTH_VERSION := "version"
-const AUTH_TIMEOUT := 3.0  ## seconds for a phone to say who it is, then it is let go
+## Host only: seconds for a guest to say who it is, then it is let go. A guest
+## waits for the host as long as it waits to connect (CONNECT_TIMEOUT, or
+## ONLINE_TIMEOUT): online, the host's app may be away a moment, the invite
+## being pasted in a chat.
+const AUTH_TIMEOUT := 3.0
 
 var lobby := Lobby.new()
 var found := {}  ## ip -> what its beacon says (see Lobby.parse_beacon) and "seen"
@@ -72,7 +76,6 @@ func _ready() -> void:
 	var api := multiplayer as SceneMultiplayer
 	if api:
 		api.auth_callback = _on_auth
-		api.auth_timeout = AUTH_TIMEOUT
 		api.peer_authenticating.connect(_on_authenticating)
 		api.peer_authentication_failed.connect(_on_authentication_failed)
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -169,7 +172,7 @@ func host(online := false) -> bool:
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_server(GAME_PORT, MAX_GUESTS) != OK:
 		return false
-	_use(peer)
+	_use(peer, true)
 	stop_browsing()
 	_hosting = true
 	_in_lobby = true
@@ -202,7 +205,7 @@ func _host_online() -> void:
 		return
 	relay.hosted.connect(_on_hosted)
 	_relay = relay
-	_use(relay)
+	_use(relay, true)
 	_connecting = ONLINE_TIMEOUT
 
 
@@ -395,11 +398,11 @@ func _on_auth(id: int, data: PackedByteArray) -> void:
 		left.emit("version")
 
 
-## The other phone never said who it is: a version from before this check,
-## or a connection that broke on the way.
+## The host never said who it is (the connection broke on the way): as when
+## it can't be reached. Online that is never a question about the Wi-Fi.
 func _on_authentication_failed(_id: int) -> void:
 	if not _hosting and _connecting > 0.0:
-		var why := _relay_reason("failed")
+		var why := _relay_reason("offline" if _relay else "failed")
 		_close()
 		left.emit(why)
 
@@ -472,10 +475,11 @@ func _on_peer_disconnected(id: int) -> void:
 	_share_lobby()
 
 
-func _use(peer: MultiplayerPeer) -> void:
+func _use(peer: MultiplayerPeer, hosting := false) -> void:
 	var api := multiplayer as SceneMultiplayer
 	if api:
 		api.server_relay = false  # guests talk to the host only
+		api.auth_timeout = AUTH_TIMEOUT if hosting else 0.0  # 0: no limit, see AUTH_TIMEOUT
 	multiplayer.multiplayer_peer = peer
 
 
