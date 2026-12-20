@@ -144,14 +144,19 @@ const CLOUD := [
 ]
 
 var runner: Runner
+var tip_index := -1  ## the obstacle (Obstacle.index) to label DON'T JUMP, -1 for none
 
 var _tex := {}  ## name -> ImageTexture, white pixels to tint
 var _time := 0.0
 var _dying := false
+var _font: Font
 var _death_t := 0.0
 
 
 func _ready() -> void:
+	_font = load("res://assets/fonts/Bungee-Regular.ttf")
+	if _font == null:
+		_font = ThemeDB.fallback_font
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for legs in DINO_LEGS:
 		_tex["dino_" + legs] = _texture(DINO_BODY + DINO_LEGS[legs])
@@ -165,6 +170,7 @@ func _ready() -> void:
 func reset(rules: RunRules) -> void:
 	runner = rules as Runner
 	_dying = false
+	tip_index = -1
 	_death_t = 0.0
 	_hold = 0.0
 	squash = Feel.Squash.new()
@@ -216,6 +222,8 @@ func _draw() -> void:
 		if o.x > view_rect.end.x or o.right() < view_rect.position.x:
 			continue
 		_draw_obstacle(o, neon)
+		if o.index == tip_index:
+			_draw_tip(o)
 	if holding() and runner.hit != null:
 		# What it hit, lit for the moment the death holds.
 		var o := runner.hit
@@ -308,6 +316,17 @@ func _draw_obstacle(o: Runner.Obstacle, neon: Color) -> void:
 	for i in o.count:
 		var x := o.x + i * (one.x + Runner.CACTUS_GAP * u)
 		_sprite(tex, Rect2(x, -one.y, one.x, one.y), neon)
+
+
+## DON'T JUMP over a high bird: white on a dark outline, over any theme.
+func _draw_tip(o: Runner.Obstacle) -> void:
+	var u := runner.unit
+	var text := tr("REASON_HIGH")
+	var size := roundi(14.0 * u)
+	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var at := Vector2(o.x + o.size.x * 0.5 - width * 0.5, -o.y - o.size.y - 8.0 * u)
+	draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, roundi(4.0 * u), Color(0, 0, 0, 0.85))
+	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color.WHITE)
 
 
 func _draw_dino(neon: Color) -> void:

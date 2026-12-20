@@ -15,6 +15,7 @@ func _init() -> void:
 	_test_no_tap_is_late()
 	_test_early_jump_is_early()
 	_test_jumping_into_a_high_bird()
+	_test_high_bird_cannot_be_jumped()
 	_test_buffered_tap_jumps_on_landing()
 	_test_score_and_milestones()
 	_test_revive()
@@ -169,6 +170,24 @@ func _test_jumping_into_a_high_bird() -> void:
 			found = true
 			break
 	_check(found, "high bird: no seed produced the case")
+
+
+## Staying down is the only way past a high bird, at every speed: it flies
+## over a dino on the ground with a gap, and above the top of any jump.
+func _test_high_bird_cannot_be_jumped() -> void:
+	for width in [320.0, 720.0]:
+		var r = RunnerScript.new(width, 1)
+		var o = RunnerScript.Obstacle.new()
+		o.kind = RunnerScript.Kind.BIRD_HIGH
+		o.size = RunnerScript.BIRD * r.unit
+		o.y = RunnerScript.BIRD_HIGH_Y * r.unit
+		for i in 20:
+			var v: float = lerpf(RunnerScript.V_START, RunnerScript.V_END, i / 19.0) * r.unit
+			var w: float = r.window(o, v)
+			_check(w < 0.0, "a jump clears a high bird at %.0f px/s (width %d, window %.3f s)" % [v / r.unit, width, w])
+		var bottom: float = o.hitbox(RunnerScript.HIT_INSET * r.unit).position.y
+		var head: float = RunnerScript.DINO_HIT.end.y * r.unit
+		_check(bottom > head, "a high bird touches a dino on the ground (width %d)" % width)
 
 
 func _test_buffered_tap_jumps_on_landing() -> void:
