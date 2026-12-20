@@ -25,6 +25,7 @@ func reset(rules: RunRules) -> void:
 	_trail.clear()
 	_dying = false
 	_death_t = 0.0
+	_hold = 0.0
 	queue_redraw()
 
 
@@ -54,11 +55,13 @@ func start_fall() -> void:
 	var d: Vector2 = Track.DIRS[track.ball_dir]
 	_fall_vel = d * track.speed * 0.35
 	fx.burst(_fall_pos, 28, HOT, 1.5)
+	_start_hold()
 
 
 func revive() -> void:
 	_dying = false
 	_death_t = 0.0
+	_hold = 0.0
 	_ball_offset = Vector2.ZERO
 	_trail.clear()
 	fx.burst(track.ball, 18, Color.from_hsv(hue / 360.0, 0.78, 1.0), 1.2)
@@ -72,7 +75,7 @@ func tick(delta: float) -> void:
 		_trail.append(track.ball + _ball_offset)
 		if _trail.size() > TRAIL_LEN:
 			_trail.remove_at(0)
-	if _dying:
+	if _dying and not _tick_hold(delta):
 		_death_t += delta
 		_fall_pos += _fall_vel * delta
 		_fall_vel *= pow(0.1, delta)
@@ -88,6 +91,9 @@ func _draw() -> void:
 	var inner := Color.from_hsv(h, 0.55, 0.12)
 	_draw_background(bg, neon)
 	_draw_track(neon, inner)
+	if holding():
+		# The platform it fell from, lit for the moment the death holds.
+		_outline(_seg_poly(track.current(), 0.0), Feel.alarm(hue), 3.0 * track.unit)
 	if _dying:
 		_draw_miss_marker()
 	_draw_ball(neon)
@@ -186,6 +192,9 @@ func _draw_ball(neon: Color) -> void:
 
 	var pos := track.ball + _ball_offset
 	var alpha := 1.0
+	if holding():
+		BallLook.draw_ball(self, ball_look, _fall_pos, r * Feel.HOLD_SCALE, Color.WHITE, 1.0)
+		return
 	if _dying:
 		pos = _fall_pos
 		var t := clampf(_death_t / 0.5, 0.0, 1.0)

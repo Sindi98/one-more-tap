@@ -101,7 +101,7 @@ func _test_plays_to_the_end() -> void:
 	var max_shake := [0.0]
 	var watch := func(g) -> void:
 		_oracle(g)
-		max_shake[0] = maxf(max_shake[0], g._shake)
+		max_shake[0] = maxf(max_shake[0], g.trauma.value)
 	_run(game, watch, func() -> bool: return game.run.current >= 1)
 	_check(game.hud._score.text == "2/24", "second train: 2/24 (got %s)" % game.hud._score.text)
 	_run(game, watch, func() -> bool: return game.state == game.State.OVER)

@@ -64,7 +64,7 @@ var _state_time := 0.0
 var _new_record := false  ## the run just lost set a new record
 var _best_before := 0  ## the record before that run (INTRUSO's result shows it on the scale)
 var _unlocked_looks := PackedStringArray()  ## names of the looks that record unlocked
-var _shake := 0.0
+var trauma := Feel.Trauma.new()  ## the camera's shake (see Feel)
 var _cam := Vector2.ZERO
 var _hue := 0.0
 var _preview := {}  ## kind -> look picked in the shop, shown until it closes
@@ -190,16 +190,14 @@ func _process(delta: float) -> void:
 			else:
 				_cam = target
 		State.DYING, State.OVER, State.SHOP:
-			_cam = _cam.lerp(target, minf(1.0, delta * 5.0))
+			if not view.holding():  # the death holds still a moment, the camera too
+				_cam = _cam.lerp(target, minf(1.0, delta * 5.0))
 		State.REVIVE:
 			_cam = _cam.lerp(target, minf(1.0, delta * 10.0))
 	camera.position = _cam
 
-	var shake_offset := Vector2.ZERO
-	if _shake > 0.0:
-		_shake = maxf(0.0, _shake - delta)
-		var m := 9.0 * run.unit * (_shake / 0.35)
-		shake_offset = Vector2(randf_range(-m, m), randf_range(-m, m))
+	trauma.tick(delta)
+	var shake_offset := trauma.offset(run.unit)
 	camera.offset = shake_offset
 
 	var every: int = MODES[mode]["theme_every"]
@@ -631,7 +629,7 @@ func _on_died(_reason: String) -> void:
 		_life_spent = false
 	_set_state(State.DYING)
 	views[mode].start_fall()
-	_shake = 0.35
+	trauma.add(Feel.DEATH_TRAUMA)
 	sfx.die()
 	_vibrate(45)
 

@@ -166,6 +166,7 @@ func reset(rules: RunRules) -> void:
 	runner = rules as Runner
 	_dying = false
 	_death_t = 0.0
+	_hold = 0.0
 	queue_redraw()
 
 
@@ -182,11 +183,13 @@ func start_fall() -> void:
 	_dying = true
 	_death_t = 0.0
 	fx.burst(ball_position(), 28, HOT, 1.5)
+	_start_hold()
 
 
 func revive() -> void:
 	_dying = false
 	_death_t = 0.0
+	_hold = 0.0
 	fx.burst(ball_position(), 18, Color.from_hsv(hue / 360.0, 0.78, 1.0), 1.2)
 
 
@@ -194,7 +197,7 @@ func tick(delta: float) -> void:
 	if runner == null:
 		return
 	_time += delta
-	if _dying:
+	if _dying and not _tick_hold(delta):
 		_death_t += delta
 	queue_redraw()
 
@@ -211,6 +214,11 @@ func _draw() -> void:
 		if o.x > view_rect.end.x or o.right() < view_rect.position.x:
 			continue
 		_draw_obstacle(o, neon)
+	if holding() and runner.hit != null:
+		# What it hit, lit for the moment the death holds.
+		var o := runner.hit
+		var hit := Rect2(o.x, -o.y - o.size.y, o.size.x, o.size.y)
+		draw_rect(hit.grow(4.0 * runner.unit), Feel.alarm(hue), false, 3.0 * runner.unit)
 	if _dying and runner.hit != null:
 		_draw_miss_marker(runner.hit)
 	_draw_dino(neon)
@@ -304,6 +312,10 @@ func _draw_dino(neon: Color) -> void:
 	var u := runner.unit
 	var size := Runner.DINO_SIZE * u
 	var rect := Rect2(runner.x, -runner.height - size.y, size.x, size.y)
+	if holding():
+		# The hit: white and a little bigger, where it happened.
+		_sprite(_tex["dino_stand"], Rect2(rect.get_center() - rect.size * Feel.HOLD_SCALE * 0.5, rect.size * Feel.HOLD_SCALE), Color.WHITE)
+		return
 	var legs := "stand"
 	if runner.started and runner.alive and not runner.airborne:
 		legs = "left" if int(runner.x / (STRIDE * u)) % 2 == 0 else "right"

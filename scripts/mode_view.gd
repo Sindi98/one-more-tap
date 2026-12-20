@@ -11,6 +11,8 @@ var ball_look := "classica"  ## the look the player wears (ZIGZAG and TORRE)
 var view_rect := Rect2()  ## visible world area, set by Main every frame
 var fx: Fx  ## sparks and labels, set by Main
 
+var _hold := 0.0  ## seconds left of the death's freeze (see Feel.HOLD)
+
 
 func reset(_rules: RunRules) -> void:
 	pass
@@ -38,3 +40,21 @@ func start_fall() -> void:
 ## Continue after the video: the player is back, alive.
 func revive() -> void:
 	pass
+
+
+## The death holds still for a moment before the fall: a hit, not a jitter.
+## Drawing only: the rules stopped at the death.
+func holding() -> bool:
+	return _hold > 0.0
+
+
+func _start_hold() -> void:
+	_hold = Feel.HOLD
+
+
+## True while the death holds: the fall waits.
+func _tick_hold(delta: float) -> bool:
+	if _hold <= 0.0:
+		return false
+	_hold = maxf(0.0, _hold - delta)
+	return true
