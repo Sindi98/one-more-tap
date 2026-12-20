@@ -6,6 +6,9 @@ extends Node
 const MIX_RATE := 22050
 const PENTATONIC := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28]
 const C5 := 523.25
+const PERFECT_LOW_AMP := 0.34
+const PERFECT_HIGH_AMP := 0.24  ## about 3 dB under the first note
+const TOP_CYCLE := 5  ## past the top, the scale goes round its top five notes
 
 var muted := false
 
@@ -41,8 +44,11 @@ func _ready() -> void:
 	_hit = _make([[620.0, 0.03]], "square", 0.15, 0.7)
 	_wrong = _make([[C5 * 0.75, 0.07], [C5 * 0.6, 0.13]], "triangle", 0.2)
 	_goal = _make([[C5, 0.07], [C5 * 1.5, 0.07], [C5 * 2.0, 0.2]], "square", 0.18)
-	for n in PENTATONIC:
-		_perfect.append(_make([[C5 * pow(2.0, n / 12.0), 0.13]], "triangle", 0.34))
+	# Quieter as the scale climbs, about 3 dB from bottom to top: higher notes
+	# sound louder, so each step stays as loud as the last.
+	for i in PENTATONIC.size():
+		var amp := lerpf(PERFECT_LOW_AMP, PERFECT_HIGH_AMP, float(i) / (PENTATONIC.size() - 1))
+		_perfect.append(_make([[C5 * pow(2.0, PENTATONIC[i] / 12.0), 0.13]], "triangle", amp))
 
 
 func tick() -> void:
@@ -50,7 +56,18 @@ func tick() -> void:
 
 
 func perfect(combo: int) -> void:
-	_play(_perfect[clampi(combo - 1, 0, _perfect.size() - 1)])
+	_play(_perfect[perfect_index(combo)])
+	if combo > PENTATONIC.size() and (combo - PENTATONIC.size()) % TOP_CYCLE == 0:
+		sparkle()  # each new turn of the top five notes
+
+
+## The note of a PERFECT at this combo: up the scale, then round its top five,
+## so a long streak keeps moving instead of holding the shrillest note.
+static func perfect_index(combo: int) -> int:
+	var top := PENTATONIC.size() - 1
+	if combo - 1 <= top:
+		return maxi(0, combo - 1)
+	return top - TOP_CYCLE + 1 + (combo - PENTATONIC.size() - 1) % TOP_CYCLE
 
 
 func jump() -> void:

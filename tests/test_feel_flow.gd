@@ -24,6 +24,9 @@ func _initialize() -> void:
 		await _test_death_shake_is_smooth(m)
 		await _test_taps_during_the_hold_do_nothing(m)
 	await _test_intruso_never_shakes()
+	for m in ["zigzag", "tower"]:
+		await _test_streak_grows(m)
+		await _test_words_show_once(m)
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -150,3 +153,43 @@ func _test_intruso_never_shakes() -> void:
 	_run(game, func(g) -> void: most[0] = maxf(most[0], g.trauma.value), func() -> bool: return game.state == game.State.OVER)
 	_check(most[0] == 0.0 and game.camera.offset == Vector2.ZERO, "INTRUSO's end does not shake")
 	await _drop(game)
+
+
+# --- streaks -------------------------------------------------------------------
+
+
+## Sparks added by one PERFECT at `combo`.
+func _sparks(game, combo: int) -> int:
+	var before: int = game.fx._particles.size()
+	game._reward(true, combo, Callable())
+	return game.fx._particles.size() - before
+
+
+func _test_streak_grows(mode: String) -> void:
+	var game = await _game(mode)
+	game._press()
+	_check(_sparks(game, 2) == 16, "%s: x2 gives 16 sparks" % mode)
+	_check(_sparks(game, 10) == 32, "%s: x10 gives 32 sparks" % mode)
+	var rings: int = game.fx._rings.size()
+	game.trauma.value = 0.0
+	game._reward(true, 5, Callable())
+	_check(game.fx._rings.size() == rings + 1, "%s: x5 sends a ring" % mode)
+	_check(game.trauma.value >= Feel.STEP_TRAUMA - 0.001, "%s: and a nudge" % mode)
+	_check(game.views[mode]._flash > 0.0, "%s: and flashes the edge reached" % mode)
+	game._reward(true, 6, Callable())
+	_check(game.fx._rings.size() == rings + 1, "%s: x6 sends no ring" % mode)
+	await _drop(game)
+
+
+## "PERFECT x3" showed twice at once, under the score and by the ball. The
+## words stay in the HUD; by the ball, the points it gave.
+func _test_words_show_once(mode: String) -> void:
+	var game = await _game(mode)
+	game._press()
+	game.run.score += 2
+	game._reward(true, 3, Callable())
+	var last: Dictionary = game.fx._floaters[game.fx._floaters.size() - 1]
+	_check(last["text"] == "+2", "%s: by the ball, the points (got %s)" % [mode, last["text"]])
+	_check(tr("PERFECT") in game.hud._combo.text, "%s: the words in the HUD" % mode)
+	await _drop(game)
+

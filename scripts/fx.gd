@@ -4,6 +4,7 @@ extends Node2D
 ## screen. Pure presentation.
 
 const FLOAT_TIME := 0.8
+const RING_RADIUS := 7.5  ## a ring starts at the ball's size (design units) and grows to 3x
 
 var unit := 1.0
 var view_rect := Rect2()  ## visible world area, set by Main every frame
@@ -11,6 +12,7 @@ var view_rect := Rect2()  ## visible world area, set by Main every frame
 var _font: Font
 var _particles: Array[Dictionary] = []
 var _floaters: Array[Dictionary] = []
+var _rings: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -23,6 +25,7 @@ func reset(p_unit: float) -> void:
 	unit = p_unit
 	_particles.clear()
 	_floaters.clear()
+	_rings.clear()
 	queue_redraw()
 
 
@@ -40,6 +43,12 @@ func burst(at: Vector2, count: int, color: Color, power := 1.0) -> void:
 			"color": color,
 		}
 		_particles.append(particle)
+
+
+## A ring that grows from `at` and fades: a streak step. rings: 2 draws a
+## second one inside it.
+func ring(at: Vector2, color: Color, rings := 1, time := 0.25) -> void:
+	_rings.append({"p": at, "t": 0.0, "time": time, "color": color, "rings": rings})
 
 
 ## max_width: the label shrinks to fit it (0: the usual size), so a long word
@@ -82,12 +91,28 @@ func tick(delta: float) -> void:
 		if f["t"] >= FLOAT_TIME:
 			_floaters.remove_at(i)
 
+	for i in range(_rings.size() - 1, -1, -1):
+		var g: Dictionary = _rings[i]
+		g["t"] += delta
+		if g["t"] >= g["time"]:
+			_rings.remove_at(i)
+
 	queue_redraw()
 
 
 func _draw() -> void:
+	_draw_rings()
 	_draw_particles()
 	_draw_floaters()
+
+
+func _draw_rings() -> void:
+	for g in _rings:
+		var k: float = ease(g["t"] / g["time"], 0.4)  # fast out, slow at the end
+		var r := RING_RADIUS * unit * (1.0 + 2.0 * k)
+		var col: Color = g["color"]
+		for j in int(g["rings"]):
+			draw_arc(g["p"], r * (1.0 - 0.3 * j), 0.0, TAU, 40, Color(col, 0.8 * (1.0 - k)), 3.0 * unit, true)
 
 
 func _draw_particles() -> void:

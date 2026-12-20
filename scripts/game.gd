@@ -76,6 +76,8 @@ var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a ra
 var _run_counts := true
 var _run_time := 0.0  ## seconds played in this run, pauses left out
 var _life_spent := false  ## this run used a life (not a free run with no video to watch)
+var _combo := 0  ## the streak at the last turn or jump
+var _reward_score := 0  ## the score at the last turn or jump: the next PERFECT shows what it added
 var _frame := 0  ## frames played, for matching Back's key with its request
 var _back_asked := -1  ## the frame Android asked to go back; -1 when nothing waits
 var _back_key_frame := -100  ## the frame of the last Back key pressed
@@ -344,6 +346,8 @@ func _new_run() -> void:
 	run.scored.connect(_on_scored)
 	run.died.connect(_on_died)
 	fx.reset(run.unit)
+	_reward_score = 0
+	_combo = 0
 	views[mode].reset(run)
 	_cam = views[mode].camera_target(size, false)
 	hud.set_score(0)
@@ -589,22 +593,34 @@ func _on_jumped(perfect: bool, combo: int) -> void:
 func _reward(perfect: bool, combo: int, plain_sound: Callable) -> void:
 	var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
 	var at: Vector2 = views[mode].ball_position()
+	var gained := maxi(1, run.score - _reward_score)
+	_reward_score = run.score
 	if perfect:
+		# The streak grows: more and stronger sparks up to x10 (Feel), the ball
+		# look's boost on top, and at every fifth a ring, a flash, a nudge.
 		var boost := BallLook.perfect_boost(_look("ball"))
-		fx.burst(at, int(12 * boost), neon, boost)
+		fx.burst(at, roundi(Feel.streak_particles(combo) * boost), neon, Feel.streak_power(boost, combo))
 		if boost > 2.0:
 			fx.burst(at, 10, Color.WHITE, 1.6)
 			sfx.sparkle()
-		var label := tr("PERFECT") if combo < 2 else "%s ×%d" % [tr("PERFECT"), combo]
-		fx.float_text(label, at + Vector2(0.0, -26.0 * run.unit), neon)
+		if Feel.is_streak_step(combo):
+			fx.ring(at, neon, 2 if combo >= 10 else 1)
+			views[mode].flash_reached()
+			trauma.add(Feel.STEP_TRAUMA)
+		# The words are in the HUD; by the ball, what it gave.
+		fx.float_text("+%d" % gained, at + Vector2(0.0, -26.0 * run.unit), neon)
 		hud.show_combo(combo)
 		sfx.perfect(combo)
 		_vibrate(14)
 	else:
 		fx.burst(at, 4, neon, 0.5)
-		hud.hide_combo()
+		if _combo >= 5:
+			hud.break_combo()
+		else:
+			hud.hide_combo()
 		plain_sound.call()
 		_vibrate(8)
+	_combo = combo
 
 
 func _on_runner_jumped() -> void:

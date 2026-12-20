@@ -31,6 +31,7 @@ var _trail: Array[Vector2] = []  ## recent (distance, height) of the ball
 var _dying := false
 var _death_t := 0.0
 var _fall_pos := Vector2.ZERO
+var _flash := 0.0  ## seconds left of the white flash on the far lip of the hole (a streak step)
 var _fall_vel := Vector2.ZERO
 # Ramp mesh, rebuilt every frame: one triangle list per half of the tower.
 var _pts := PackedVector2Array()
@@ -52,6 +53,7 @@ func reset(rules: RunRules) -> void:
 	_dying = false
 	_death_t = 0.0
 	_hold = 0.0
+	_flash = 0.0
 	queue_redraw()
 
 
@@ -96,7 +98,13 @@ func tick(delta: float) -> void:
 		_death_t += delta
 		_fall_vel.y += 1500.0 * tower.unit * delta
 		_fall_pos += _fall_vel * delta
+	_flash = maxf(0.0, _flash - delta)
 	queue_redraw()
+
+
+## A streak step: the far lip of the hole being jumped flashes white.
+func flash_reached(time := 0.1) -> void:
+	_flash = time
 
 
 ## The point of the ramp `p` px along it, `r` px from the axis, lifted by `lift`.
@@ -116,6 +124,11 @@ func _draw() -> void:
 	_draw_ramp(h, neon, false)
 	_draw_wall(h, neon)
 	_draw_ramp(h, neon, true)
+	if _flash > 0.0 and not _dying and tower.next < tower.holes.size():
+		var hole := tower.holes[tower.next]
+		var outer := _at(hole.end, _r_out)
+		var lip := PackedVector2Array([_at(hole.end, _r), outer, outer + Vector2(0.0, THICK * tower.unit)])
+		draw_polyline(lip, Color(1, 1, 1, _flash / 0.1), 4.0 * tower.unit, true)
 	if holding():
 		_draw_lit_lip()
 	if _dying:

@@ -17,6 +17,7 @@ var _dying := false
 var _death_t := 0.0
 var _fall_pos := Vector2.ZERO
 var _fall_vel := Vector2.ZERO
+var _flash := 0.0  ## seconds left of the white flash on the platform reached (a streak step)
 
 
 func reset(rules: RunRules) -> void:
@@ -26,6 +27,7 @@ func reset(rules: RunRules) -> void:
 	_dying = false
 	_death_t = 0.0
 	_hold = 0.0
+	_flash = 0.0
 	queue_redraw()
 
 
@@ -79,7 +81,13 @@ func tick(delta: float) -> void:
 		_death_t += delta
 		_fall_pos += _fall_vel * delta
 		_fall_vel *= pow(0.1, delta)
+	_flash = maxf(0.0, _flash - delta)
 	queue_redraw()
+
+
+## A streak step: the platform just reached flashes white.
+func flash_reached(time := 0.1) -> void:
+	_flash = time
 
 
 func _draw() -> void:
@@ -91,6 +99,8 @@ func _draw() -> void:
 	var inner := Color.from_hsv(h, 0.55, 0.12)
 	_draw_background(bg, neon)
 	_draw_track(neon, inner)
+	if _flash > 0.0 and not _dying:
+		_outline(_seg_poly(track.current(), 0.0), Color(1, 1, 1, _flash / 0.1), 3.0 * track.unit)
 	if holding():
 		# The platform it fell from, lit for the moment the death holds.
 		_outline(_seg_poly(track.current(), 0.0), Feel.alarm(hue), 3.0 * track.unit)

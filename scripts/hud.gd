@@ -368,15 +368,30 @@ func show_combo(combo: int) -> void:
 	if _combo_tween:
 		_combo_tween.kill()
 	_combo.modulate.a = 1.0
+	_combo.pivot_offset = _combo.size * 0.5
 	_combo_tween = create_tween()
-	_combo_tween.tween_interval(0.45)
+	# A pop with a small overshoot, then the fade.
+	var pt := _combo_tween.tween_property(_combo, "scale", Vector2.ONE, 0.18)
+	pt.from(Vector2(1.3, 1.3)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_combo_tween.tween_interval(0.27)
 	_combo_tween.tween_property(_combo, "modulate:a", 0.0, 0.5)
+
+
+## A streak of five or more broke: the label dims, then goes.
+func break_combo() -> void:
+	if _combo_tween:
+		_combo_tween.kill()
+	_combo.scale = Vector2.ONE
+	_combo.modulate.a = 0.35
+	_combo_tween = create_tween()
+	_combo_tween.tween_property(_combo, "modulate:a", 0.0, 0.3)
 
 
 func hide_combo() -> void:
 	if _combo_tween:
 		_combo_tween.kill()
 	_combo.modulate.a = 0.0
+	_combo.scale = Vector2.ONE
 
 
 ## offer: "video" (a rewarded video is ready), "token" (spends one of
