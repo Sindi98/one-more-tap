@@ -1,0 +1,90 @@
+# Runs every test on each push and pull request: the relay's Node tests, then
+# all the Godot tests (tools/run_tests.sh) with the relay running, so the
+# online parts of test_relay_peer and test_net run too.
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.1-stable
+
+jobs:
+  tests:
+    # A pull request from this repository already runs on its push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Relay tests (Node)
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+
+      - name: Start the relay for the online Godot tests
+        working-directory: server
+        run: |
+          nohup node relay.mjs > "$RUNNER_TEMP/relay.log" 2>&1 &
+          for i in $(seq 1 40); do
+            if (echo > /dev/tcp/127.0.0.1/47620) 2> /dev/null; then exit 0; fi
+            sleep 0.5
+          done
+          echo "The relay did not start:"
+          cat "$RUNNER_TEMP/relay.log"
+          exit 1
+
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          cd ~/godot
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          rm godot.zip
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot
+
+      # Not in the repository (gitignored): the AdMob plugin downloads them by
+      # itself the first time Godot opens the project headless.
+      - name: Cache the AdMob plugin's binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            addons/admob/android/bin
+            addons/admob/ios/bin
+          key: admob-bin-${{ hashFiles('addons/admob/plugin.cfg') }}
+
+      - name: Import the project
+        run: ~/godot/godot --headless --path . --import
+
+      - name: Godot tests
+        run: tools/run_tests.sh ~/godot/godot
+
+      - name: Relay log
+        if: always()
+        run: cat "$RUNNER_TEMP/relay.log" || true
