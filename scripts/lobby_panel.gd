@@ -366,6 +366,15 @@ func _show(page: String) -> void:
 	get_viewport().gui_release_focus()
 
 
+## Android Back or Esc: in a match, the same as ESCI (it asks once more);
+## elsewhere, the same as BACK or LEAVE.
+func go_back() -> void:
+	if _page == "play":
+		_on_exit()
+	else:
+		_on_back()
+
+
 func _on_back() -> void:
 	if _page == "browse":
 		_commit_name()

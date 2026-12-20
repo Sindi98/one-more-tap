@@ -12,6 +12,8 @@ extends Node2D
 ## is open, its lobbies or a match: HockeyGame has the screen and the input.
 enum State { READY, PLAYING, DYING, OVER, PAUSED, AD, REVIVE, NO_LIVES, SHOP, HOCKEY }
 
+signal quit_asked  ## Back on the start screen: the game closes, as any Android app
+
 ## Per mode: points between colour changes, the score that makes a run worth
 ## a "continue" video, and the playlist (see Music).
 const MODES := {
@@ -84,6 +86,7 @@ var _run_counts := true
 
 func _ready() -> void:
 	camera.make_current()
+	quit_asked.connect(func() -> void: get_tree().quit())
 	hockey.setup(net, rink, hud.lobby_panel, sfx, music)
 	_load_save()
 	sfx.muted = muted
@@ -191,6 +194,10 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel", false, true):
+		get_viewport().set_input_as_handled()
+		_back(false)
+		return
 	if state == State.HOCKEY:
 		hockey.handle_input(event)
 		return
@@ -205,6 +212,9 @@ func _notification(what: int) -> void:
 		if state == State.PLAYING:
 			_set_state(State.PAUSED)
 			hud.show_pause()
+	# Android Back (button or edge swipe): one step back, never out of a run.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back(true)
 	# Back after midnight, with the game left open: that is another day too.
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
 		_visit_today()
@@ -230,6 +240,28 @@ func _press() -> void:
 			if _state_time >= REVIVE_LOCK:
 				_set_state(State.PLAYING)
 				hud.show_playing()
+
+
+## Back (Android) or Esc (desktop, web): what the on-screen way back does on
+## each screen. A run pauses first; Back again leaves it. On the start screen
+## only Android's Back closes the game: Esc there does nothing.
+func _back(system: bool) -> void:
+	match state:
+		State.READY:
+			if system:
+				quit_asked.emit()
+		State.PLAYING:
+			_set_state(State.PAUSED)
+			hud.show_pause()
+		State.PAUSED, State.REVIVE:
+			_set_mode(mode)  # the run is left; a fresh one waits on the start screen
+		State.OVER, State.NO_LIVES:
+			_on_menu_pressed()  # as MODES: waits the same moment after a fall or a result
+		State.SHOP:
+			hud.shop_panel.go_back()
+		State.HOCKEY:
+			hud.lobby_panel.go_back()
+		# DYING lasts a moment; an AD is on its own screen, which handles Back.
 
 
 ## Shows the mode's start screen with a fresh run behind it.
