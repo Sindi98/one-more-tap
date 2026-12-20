@@ -30,6 +30,7 @@ const MODE_BUTTON_W := 206.0
 const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
 const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
+const MIN_TOUCH := 96.0  ## a button's touch area, at least: 48 dp on a 360 dp phone (720 units)
 
 ## Game modes, in the order of the picker, with their translation keys. Every
 ## text on screen is a key of assets/i18n/strings.csv, shown in the device's
@@ -85,7 +86,7 @@ var _top: VBoxContainer
 var _score: Label
 var _best: Label
 var _combo: Label
-var _mute: Button
+var _mute: PadButton
 var _start: Control
 var _start_box: VBoxContainer
 var _start_best: Label
@@ -129,6 +130,9 @@ var _no_lives_box: VBoxContainer
 var _refill: Button
 var _refill_hint: Label
 var _no_lives_menu_row: HBoxContainer
+var _no_lives_menu: PadButton
+var _mute_margins := Vector4.ZERO  ## SOUND's extra touch area, on the menus only
+var _on_menu := false  ## a menu is up (start, game over, pause, no lives), not the game
 var _privacy: Button
 var _consent: Button
 var _consent_available := false
@@ -542,24 +546,16 @@ func _build_start() -> void:
 	# so they act on release (same reason as RIPROVA); the daily challenge only
 	# changes the track behind, like the picker, so it acts on press.
 	_styles_row = UiKit.bottom_row(_start)
-	_styles = Button.new()
-	_styles.text = tr("STYLES")
-	_styles.custom_minimum_size = Vector2(MODE_BUTTON_W, 72)
-	_styles.focus_mode = Control.FOCUS_NONE
+	_styles = UiKit.pad_button(tr("STYLES"), Vector2(MODE_BUTTON_W, 72))
 	_styles.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	_styles.pressed.connect(func() -> void: shop_pressed.emit())
 	UiKit.style_button(_styles, _display, 28, _neon)
 	_styles_row.add_child(_styles)
-	_daily_button = Button.new()
-	_daily_button.custom_minimum_size = Vector2(MODE_BUTTON_W, 72)
-	_daily_button.focus_mode = Control.FOCUS_NONE
+	_daily_button = UiKit.pad_button("", Vector2(MODE_BUTTON_W, 72))
 	UiKit.on_press(_daily_button, func() -> void: daily_pressed.emit())
 	_style_daily()
 	_styles_row.add_child(_daily_button)
-	_hockey = Button.new()
-	_hockey.text = tr("MODE_HOCKEY")
-	_hockey.custom_minimum_size = Vector2(MODE_BUTTON_W, 72)
-	_hockey.focus_mode = Control.FOCUS_NONE
+	_hockey = UiKit.pad_button(tr("MODE_HOCKEY"), Vector2(MODE_BUTTON_W, 72))
 	_hockey.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	_hockey.pressed.connect(func() -> void: hockey_pressed.emit())
 	UiKit.style_button(_hockey, _display, 28, _neon)
@@ -569,10 +565,7 @@ func _build_start() -> void:
 	# hide anything, so it can act on press.
 	_modes = UiKit.bottom_row(_start)
 	for mode in MODE_NAMES:
-		var b := Button.new()
-		b.text = tr(MODE_NAMES[mode])
-		b.custom_minimum_size = Vector2(PICKER_BUTTON_W, 84)
-		b.focus_mode = Control.FOCUS_NONE
+		var b := UiKit.pad_button(tr(MODE_NAMES[mode]), Vector2(PICKER_BUTTON_W, 84))
 		UiKit.on_press(b, func() -> void: mode_pressed.emit(mode))
 		_modes.add_child(b)
 		_mode_buttons[mode] = b
@@ -649,19 +642,13 @@ func _build_over() -> void:
 	_over_box.add_child(_tap_hint)
 
 	_menu_row = UiKit.bottom_row(_over)
-	_menu = Button.new()
-	_menu.text = tr("MODES")
-	_menu.custom_minimum_size = Vector2(MODE_BUTTON_W * 1.3, 72)
-	_menu.focus_mode = Control.FOCUS_NONE
+	_menu = UiKit.pad_button(tr("MODES"), Vector2(MODE_BUTTON_W * 1.3, 72))
 	_menu.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE  # same reason as RETRY
 	_menu.pressed.connect(func() -> void: menu_pressed.emit())
 	UiKit.style_button(_menu, _display, 26, MUTED)
 	_menu_row.add_child(_menu)
 
-	_share = Button.new()
-	_share.text = tr("SHARE")
-	_share.custom_minimum_size = Vector2(MODE_BUTTON_W * 1.3, 72)
-	_share.focus_mode = Control.FOCUS_NONE
+	_share = UiKit.pad_button(tr("SHARE"), Vector2(MODE_BUTTON_W * 1.3, 72))
 	_share.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE  # the share sheet goes on top
 	_share.pressed.connect(func() -> void: share_pressed.emit())
 	UiKit.style_button(_share, _display, 26, MUTED)
@@ -714,20 +701,15 @@ func _build_no_lives() -> void:
 	_no_lives_box.add_child(_refill_hint)
 	_no_lives_box.add_child(UiKit.label(tr("WAIT_FOR_LIVES"), _body, 24, MUTED))
 	_no_lives_menu_row = UiKit.bottom_row(_no_lives)
-	var menu := Button.new()
-	menu.text = tr("MODES")
-	menu.custom_minimum_size = Vector2(MODE_BUTTON_W * 1.3, 72)
-	menu.focus_mode = Control.FOCUS_NONE
-	menu.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
-	menu.pressed.connect(func() -> void: menu_pressed.emit())
-	UiKit.style_button(menu, _display, 26, MUTED)
-	_no_lives_menu_row.add_child(menu)
+	_no_lives_menu = UiKit.pad_button(tr("MODES"), Vector2(MODE_BUTTON_W * 1.3, 72))
+	_no_lives_menu.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	_no_lives_menu.pressed.connect(func() -> void: menu_pressed.emit())
+	UiKit.style_button(_no_lives_menu, _display, 26, MUTED)
+	_no_lives_menu_row.add_child(_no_lives_menu)
 
 
 func _build_mute() -> void:
-	_mute = Button.new()
-	_mute.text = tr("SOUND_ON")
-	_mute.focus_mode = Control.FOCUS_NONE
+	_mute = UiKit.pad_button(tr("SOUND_ON"), Vector2.ZERO)
 	UiKit.on_press(_mute, func() -> void: mute_pressed.emit())
 	UiKit.style_button(_mute, _display, 20, MUTED)
 	_root.add_child(_mute)
@@ -769,6 +751,7 @@ func _apply_safe_area() -> void:
 	_mute.offset_left = _mute.offset_right - w
 	_mute.offset_top = 20.0 + inset.y
 	_mute.offset_bottom = _mute.offset_top + h
+	_pad_buttons(inset, h)
 	# The consent form (ads) and the app link (web version) never show together;
 	# the way out of a hockey match shows alone.
 	for slot in [[_privacy, 0], [_consent, 1], [_app, 1], [lobby_panel.exit, 0]]:
@@ -777,6 +760,29 @@ func _apply_safe_area() -> void:
 		b.offset_right = b.offset_left + w
 		b.offset_top = 20.0 + inset.y
 		b.offset_bottom = b.offset_top + h
+
+
+## Touch areas a little beyond the buttons (PadButton): at least 48 dp tall,
+## half of each gap to each side, never into a neighbour. The rows' gaps are
+## fixed by the layout above: 14 between buttons in a row (UiKit.bottom_row),
+## 22 between the styles row and the mode picker, 12 between corner buttons.
+func _pad_buttons(inset: Vector4, corner_h: float) -> void:
+	var row := 7.0  # half of a row's 14
+	var rows := 11.0  # half of the 22 between the two start rows
+	for b in _mode_buttons.values():
+		(b as PadButton).margins = Vector4(row, rows, row, 12.0)  # 84 tall: 107 to the touch
+	for b in [_styles, _daily_button, _hockey]:
+		(b as PadButton).margins = Vector4(row, 13.0, row, rows)  # 72 tall: 96
+	for b in [_menu, _share, _no_lives_menu]:
+		(b as PadButton).margins = Vector4(row, 12.0, row, 12.0)
+	# Corner buttons: up to the screen's edge, and a little below.
+	var top := 20.0 + inset.y
+	var below := MIN_TOUCH - corner_h - top
+	_mute_margins = Vector4(6.0, top, 20.0 + inset.x, maxf(16.0, below))
+	_mute.margins = _mute_margins if _on_menu else Vector4.ZERO
+	for b in [_privacy, _consent, _app]:
+		(b as PadButton).margins = Vector4(6.0, top, 6.0, maxf(16.0, below))
+	(_privacy as PadButton).margins.x = 20.0 + inset.z
 
 
 func _place_top(box: Control, y: float) -> void:
@@ -814,6 +820,9 @@ func _set_panel(panel: Control) -> void:
 	for p in [_start, _over, _pause, _revive, _no_lives, shop_panel, lobby_panel]:
 		p.visible = p == panel
 	_privacy.visible = panel == _start or panel == _over or panel == _pause
+	# SOUND shows in a run too, over the game: there it takes no extra touches.
+	_on_menu = panel in [_start, _over, _pause, _no_lives]
+	_mute.margins = _mute_margins if _on_menu else Vector4.ZERO
 	_consent.visible = _consent_available and _privacy.visible
 	_app.visible = OS.has_feature("web") and _privacy.visible  # the web version leads to the app
 
@@ -823,9 +832,7 @@ func _set_panel(panel: Control) -> void:
 
 ## Small corner button, styled like the sound toggle.
 func _small_button(text: String, on_press: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
+	var b := UiKit.pad_button(text, Vector2.ZERO)
 	b.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE  # it opens a page on top
 	b.pressed.connect(on_press)
 	UiKit.style_button(b, _display, 20, MUTED)

@@ -118,6 +118,15 @@ static func on_press(b: BaseButton, action: Callable) -> void:
 	b.pressed.connect(action)
 
 
+## A button that takes touches a little beyond what it draws (see PadButton).
+static func pad_button(text: String, min_size: Vector2) -> PadButton:
+	var b := PadButton.new()
+	b.text = text
+	b.custom_minimum_size = min_size
+	b.focus_mode = Control.FOCUS_NONE
+	return b
+
+
 static func style_button(b: Button, font: Font, font_size: int, accent: Color) -> void:
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(SHADE, 0.7)
