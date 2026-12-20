@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless tests of the whole game (scenes/main.tscn) outside INTRUSO: the
-## Android Back button. The game is driven by calling its own handlers, frame
+## Android Back button, and the lives (with a fake ad backend). The game is driven by calling its own handlers, frame
 ## by frame. The save files are put aside and restored, so a developer's save
 ## survives. Run from the project folder:
 ##   godot --headless --path . --script res://tests/test_game_flow.gd
@@ -26,6 +26,11 @@ func _initialize() -> void:
 	await _test_back_closes_the_shop()
 	await _test_back_leaves_air_hockey()
 	_test_back_in_a_hockey_match_asks_twice()
+	await _test_no_video_never_blocks()
+	await _test_a_video_still_refills()
+	await _test_a_closed_video_is_not_a_free_run()
+	await _test_a_quick_fall_gives_the_life_back()
+	await _test_a_free_run_gives_nothing_back()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -217,3 +222,106 @@ func _test_back_in_a_hockey_match_asks_twice() -> void:
 	panel.go_back()
 	_check(left[0] == 1, "the second leaves the match")
 	panel.queue_free()
+
+
+# --- lives -------------------------------------------------------------------
+
+
+## Ads as on a phone, with a fake backend: lives on, as the game turns them on
+## where ads run, and all five of them (an earlier test may have saved fewer).
+func _with_ads(game):
+	var fake = preload("res://tests/fake_ads.gd").new()
+	game.ads.add_child(fake)
+	game.ads._backend = fake
+	game.lives_on = true
+	game.lives = Lives.new()
+	if game.mode != "zigzag":
+		game._on_mode_pressed("zigzag")  # an earlier test may have saved INTRUSO, which never falls
+	return fake
+
+
+func _no_lives(game) -> void:
+	game.lives = Lives.new(0, game._now())
+
+
+## Offline, or with no ad to show: the game promises to play offline, so a
+## missing video must not hold the next run back for 15 minutes.
+func _test_no_video_never_blocks() -> void:
+	var game = await _game()
+	_with_ads(game)
+	_no_lives(game)
+	game.ads._video_seen -= Ads.NO_VIDEO_GRACE + 1.0
+	game._press()
+	_check(game.state == game.State.PLAYING, "no lives and no video for a while: the run starts anyway")
+	_check(game.lives.count == 0, "and costs nothing")
+	await _drop(game)
+
+
+## With a video to watch, no lives still means the panel and the video.
+func _test_a_video_still_refills() -> void:
+	var game = await _game()
+	var fake = _with_ads(game)
+	_no_lives(game)
+	fake.video = true
+	game._press()
+	_check(game.state == game.State.NO_LIVES, "no lives, a video ready: the panel asks for it")
+	_check(game.hud._refill.visible, "with the WATCH button")
+	fake.video = false  # the connection went away while the panel was up
+	game.ads._video_seen -= Ads.NO_VIDEO_GRACE + 1.0
+	game._process(DT)
+	_check(game.state == game.State.READY, "the video gone for a while: back to the start screen")
+	_check(game.hud._start_rules.text == tr("FREE_RUN"), "which says the run is free (got %s)" % game.hud._start_rules.text)
+	game._press()
+	_check(game.state == game.State.PLAYING and game.lives.count == 0, "and the tap plays it")
+	await _drop(game)
+
+
+## Closing the video early is no way around the lives.
+func _test_a_closed_video_is_not_a_free_run() -> void:
+	var game = await _game()
+	var fake = _with_ads(game)
+	_no_lives(game)
+	fake.video = true
+	fake.earn = false
+	game._press()
+	game._on_refill_pressed()
+	_check(game.state == game.State.NO_LIVES and fake.shown == 1, "the video was closed early: still no lives")
+	game._process(DT)
+	_check(game.state == game.State.NO_LIVES, "the next video may be loading: the panel stays")
+	game._on_menu_pressed()
+	game._press()
+	_check(game.state == game.State.NO_LIVES, "a tap on the start screen asks again, no free run")
+	await _drop(game)
+
+
+## A run lost in its first seconds was a fumble: its life comes back.
+func _test_a_quick_fall_gives_the_life_back() -> void:
+	var game = await _game()
+	_with_ads(game)
+	game._press()
+	_check(game.lives.count == Lives.MAX - 1, "a run costs a life")
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	_check(game._run_time < game.REFUND_TIME, "a run without taps ends at once (%.1f s)" % game._run_time)
+	_check(game.lives.count == Lives.MAX, "and gives its life back")
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE)
+	_check(int(cfg.get_value("lives", "count", -1)) == Lives.MAX, "saved")
+	game._state_time = 1.0
+	game._on_retry_pressed()
+	_check(game.lives.count == Lives.MAX - 1, "RETRY costs a life")
+	game._run_time = game.REFUND_TIME + 1.0
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	_check(game.lives.count == Lives.MAX - 1, "a longer run keeps it")
+	await _drop(game)
+
+
+func _test_a_free_run_gives_nothing_back() -> void:
+	var game = await _game()
+	_with_ads(game)
+	_no_lives(game)
+	game.ads._video_seen -= Ads.NO_VIDEO_GRACE + 1.0
+	game._press()
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	_check(game.lives.count == 0, "a free run lost at once gives no life")
+	await _drop(game)
+

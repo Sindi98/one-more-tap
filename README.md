@@ -104,7 +104,7 @@ Plugin [AdMob di Poing Studios](https://github.com/poingstudios/godot-admob-plug
 - **Interstitial**: appena finisce una partita, prima del pannello col punteggio. Al massimo uno ogni 3 partite e ogni 90 secondi (`scripts/ad_pacing.gd`). RIPROVA fa sempre ripartire subito.
 - **Banner**: solo nella schermata iniziale (la scelta della modalità), in basso, con i pulsanti sollevati sopra di lui; sparisce appena parte la partita.
 - **Video con premio**: CONTINUA nel game over (quando non hai gettoni) e RICARICA quando le vite sono finite.
-- **Vite** (`scripts/lives.gd`): 5. Ogni partita ne usa una, CONTINUA no. Ne torna una ogni 15 minuti, oppure tutte con un video. Esistono solo dove ci sono gli annunci: su desktop, nei test e per chi ha tolto gli annunci si gioca senza limiti.
+- **Vite** (`scripts/lives.gd`): 5. Ogni partita ne usa una, CONTINUA no. Ne torna una ogni 15 minuti, oppure tutte con un video. Una partita persa nei primi 5 secondi restituisce la sua vita (`REFUND_TIME` in `game.gd`). Se finite le vite non c'è nessun video da guardare da almeno 30 secondi (senza connessione, o nessun annuncio disponibile: `Ads.NO_VIDEO_GRACE`), le vite non bloccano: la partita parte lo stesso, gratis, come promette il gioco offline. Chiudere un video a metà non aggira le vite: il prossimo ha 30 secondi per caricarsi. Esistono solo dove ci sono gli annunci: su desktop, nei test e per chi ha tolto gli annunci si gioca senza limiti.
 - **Niente annunci** (né banner, né vite) per chi ha comprato Rimuovi annunci o la Collezione completa.
 - **Consenso GDPR** con il modulo di Google (UMP) al primo avvio in UE. I pulsanti PRIVACY e CONSENSO stanno nei menu.
 - **ID**: finché `LIVE_IDS` in `scripts/ads.gd` è vuoto, e sempre nelle build di debug, il gioco usa gli annunci di prova di Google.
@@ -204,6 +204,7 @@ I due plugin (licenza MIT) sono già nel progetto, con i file nativi per Android
 | `tests/test_intruso.gd` | Test headless delle regole di INTRUSO: i 24 treni, i tocchi, gli esiti, il QI |
 | `tests/test_intruso_view.gd` | Test headless del disegno di INTRUSO: anello, posizioni, niente vagoni prima della partenza e in pausa |
 | `tests/test_intruso_flow.gd` | Test di INTRUSO nel gioco intero: un test fino al QI, risultato, sfida del giorno, condivisione |
+| `tests/test_game_flow.gd` | Test del gioco intero: il tasto Indietro di Android su ogni schermata, le vite con un finto backend degli annunci (`tests/fake_ads.gd`) |
 | `tests/test_hockey.gd` | Test headless delle regole di AIR HOCKEY |
 | `tests/test_lobby.gd` | Test headless delle lobby, dei codici e degli annunci in rete |
 | `tests/test_relay_peer.gd` | Test headless del collegamento al relay; con il relay avviato, anche la prova completa |
@@ -244,6 +245,7 @@ godot --headless --path . --script res://tests/test_intruso_grammar.gd
 godot --headless --path . --script res://tests/test_intruso.gd
 godot --headless --path . --script res://tests/test_intruso_view.gd
 godot --headless --path . --script res://tests/test_intruso_flow.gd
+godot --headless --path . --script res://tests/test_game_flow.gd
 ```
 
 Oppure tutti insieme: `tools/run_tests.sh` (o `tools/run_tests.sh /percorso/di/godot`). Fallisce anche quando un test scrive `SCRIPT ERROR` o non arriva a scrivere `all tests passed`: Godot esce con 0 dopo un errore di runtime, e l'errore ferma solo la funzione in cui succede, quindi i controlli dopo verrebbero saltati senza dirlo. Un test bloccato viene fermato dopo 5 minuti (`TEST_TIMEOUT` per cambiarli), dove c'è il comando `timeout`.

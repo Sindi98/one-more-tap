@@ -14,6 +14,7 @@ func _init() -> void:
 	_test_needs_runs_and_time()
 	_test_rewarded_resets()
 	_test_app_ids()
+	_test_video_missing()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -75,3 +76,29 @@ func _test_app_ids() -> void:
 			id.begins_with("ca-app-pub-") and "~" in id,
 			"%s: the AdMob app ID is a real one or Google's test one, not \"%s\"" % [platform, id]
 		)
+
+
+## Lives ask for a video only while one can come: offline, or with no ad to
+## show for a while, they stop blocking the game.
+func _test_video_missing() -> void:
+	var ads := Ads.new()
+	ads._ready()
+	_check(not ads.video_missing(), "no ads at all (desktop, tests): nothing is missing")
+	var fake = preload("res://tests/fake_ads.gd").new()
+	ads._backend = fake
+	_check(not ads.video_missing(), "just started: the first video may still be loading")
+	ads._video_seen -= Ads.NO_VIDEO_GRACE + 1.0
+	_check(ads.video_missing(), "no video for a while: missing")
+	fake.video = true
+	_check(not ads.video_missing(), "a video loaded: not missing")
+	fake.video = false
+	_check(not ads.video_missing(), "it was there a moment ago: the next one may be loading")
+	ads._video_seen -= Ads.NO_VIDEO_GRACE + 1.0
+	fake.video = true
+	ads.show_rewarded(func(_earned: bool) -> void: pass)
+	_check(not ads.video_missing(), "one was just watched: the next one may be loading")
+	ads.turn_off()
+	ads._video_seen -= Ads.NO_VIDEO_GRACE + 1.0
+	_check(not ads.video_missing(), "the ad-free pass: no videos, and none missing")
+	fake.free()
+	ads.free()

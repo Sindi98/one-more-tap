@@ -41,6 +41,7 @@ const RESTART_LOCK := 0.35  ## ignore taps right after game over (no accidental 
 const RESULT_LOCK := 1.0  ## INTRUSO: RETRY waits this long; a tap on the screen never restarts
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
+const REFUND_TIME := 5.0  ## a run lost this soon gives its life back: a fumble is free
 const SAVE_PATH := "user://save.cfg"
 
 var mode := "zigzag"
@@ -69,6 +70,8 @@ var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a ra
 ## The run counts for the daily challenge: false for a retry in the modes
 ## where only the first attempt of the day counts (Daily.FIRST_ONLY).
 var _run_counts := true
+var _run_time := 0.0  ## seconds played in this run, pauses left out
+var _life_spent := false  ## this run used a life (not a free run with no video to watch)
 
 @onready var camera: Camera2D = $Camera2D
 @onready var views := {"zigzag": $World, "tower": $Tower, "runner": $Runner, "intruso": $Intruso}
@@ -138,6 +141,7 @@ func _process(delta: float) -> void:
 	match state:
 		State.PLAYING:
 			run.update(delta)
+			_run_time += delta
 		State.DYING:
 			if _state_time >= (TEST_END_PAUSE if _is_test() else DEATH_PAUSE):
 				_show_over()
@@ -146,6 +150,9 @@ func _process(delta: float) -> void:
 			if lives.count > 0 or not lives_on:
 				_set_state(State.READY)  # one came back while waiting, or ads were removed
 				hud.show_start(_shown_best())
+			elif ads.video_missing():
+				_set_state(State.READY)  # no video to win them back: the next run is free
+				hud.show_start(_shown_best(), tr("FREE_RUN"))
 	if state in [State.READY, State.OVER, State.NO_LIVES]:
 		_show_lives()
 
@@ -315,11 +322,17 @@ func _new_run() -> void:
 
 
 func _start_run() -> void:
+	_life_spent = false
 	if lives_on:
-		if not lives.use(_now()):
+		if lives.use(_now()):
+			_life_spent = true
+		elif not ads.video_missing():
 			_set_state(State.NO_LIVES)
 			hud.show_no_lives(ads.rewarded_ready())
 			return
+		# Else no lives and no video to win them back (offline, no ad to show):
+		# the game promises to play offline, so the run starts anyway, for free.
+	_run_time = 0.0
 	_run_counts = true
 	var first_only := _run_day >= 0 and mode in Daily.FIRST_ONLY
 	if first_only:
@@ -580,6 +593,9 @@ func _on_milestone(score: int) -> void:
 
 
 func _on_died(_reason: String) -> void:
+	if _life_spent and _run_time < REFUND_TIME:
+		lives.give_back()  # saved with the game over
+		_life_spent = false
 	_set_state(State.DYING)
 	views[mode].start_fall()
 	_shake = 0.35
