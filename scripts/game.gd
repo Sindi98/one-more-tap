@@ -368,6 +368,7 @@ func _set_mode(m: String) -> void:
 	hud.set_mode(mode, _daily_number())
 	hud.set_best(0 if _is_test() else _shown_best())
 	hud.daily_used = daily_on and mode in Daily.FIRST_ONLY and daily.attempted_today(mode)
+	hud.daily_streak = daily.streak_now()
 	_new_run()
 	_set_state(State.READY)
 	hud.show_start(_shown_best())

@@ -30,6 +30,9 @@ func _initialize() -> void:
 	await _test_midnight_everywhere()
 	await _test_dot_on_an_old_save()
 	await _test_dot_is_dark_on_the_filled_button()
+	await _test_count_on_the_start_line()
+	await _test_intruso_start_lines()
+	await _test_start_lines_fit()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -250,4 +253,69 @@ func _test_dot_is_dark_on_the_filled_button() -> void:
 	_check(game.hud._daily_dot_style.bg_color == game.hud._neon, "outlined DAILY: a theme-colour dot")
 	game._on_daily_pressed()
 	_check(game.hud._daily_dot_style.bg_color == UiKit.SHADE, "filled DAILY: a dark dot")
+	await _drop(game)
+
+
+# --- the count on the start screen ------------------------------------------------------
+
+
+func _start_line(game) -> String:
+	return game.hud._start_best.text
+
+
+## The days in a row, `days`, with today played (or not) as `played_today`.
+func _set_streak(game, days: int, played_today := true) -> void:
+	game.daily.streak = days
+	game.daily.played_day = game.daily.day if played_today else game.daily.day - 1
+	game._set_mode(game.mode)
+
+
+func _test_count_on_the_start_line() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_set_streak(game, 1)
+	_check(_start_line(game).find(" · ") < 0, "one day: no count on the start line (%s)" % _start_line(game))
+	_set_streak(game, 4)
+	_check(_start_line(game).ends_with(" · " + tr("STREAK_DAYS") % 4), "four days in a row on the start line (%s)" % _start_line(game))
+	_set_streak(game, 4, false)
+	_check(_start_line(game).ends_with(" · " + tr("STREAK_DAYS") % 4), "still four the day after, until it is kept or lost")
+	game._on_daily_pressed()
+	_check(_start_line(game).find(" · ") < 0, "random tracks: no count (%s)" % _start_line(game))
+	await _drop(game)
+
+
+func _test_intruso_start_lines() -> void:
+	_remove_saves()
+	var game = await _daily_game("intruso")
+	_set_streak(game, 4, false)
+	_check(_start_line(game) == tr("FIRST_IQ") + " · " + tr("STREAK_DAYS") % 4, "before today's test (%s)" % _start_line(game))
+	game.daily.attempt_day["intruso"] = game.daily.day
+	game.daily.best["intruso"] = 118
+	_set_streak(game, 4)
+	_check(_start_line(game) == tr("DAILY_IQ_TODAY") % 118 + " · " + tr("STREAK_DAYS") % 4, "after it (%s)" % _start_line(game))
+	_set_streak(game, 1)
+	_check(_start_line(game) == tr("DAILY_DONE_IQ") % 118, "without a count, the line as before (%s)" % _start_line(game))
+	await _drop(game)
+
+
+## The longest start lines, with 30 days in a row, fit the screen in every
+## language as the HUD builds them (the label has a 10-unit outline and does
+## not wrap); the short "· 30 DAYS" only where the whole line would not fit.
+func _test_start_lines_fit() -> void:
+	_remove_saves()
+	var game = await _game()
+	var font: Font = UiKit.load_font(UiKit.BODY_BOLD_FONT)
+	var shorts := 0
+	for locale in ["en", "it", "es", "pt", "de", "fr"]:
+		TranslationServer.set_locale(locale)
+		for key in ["STREAK_DAYS", "STREAK_DAYS_SHORT", "DAILY_IQ_TODAY"]:
+			_check(tr(key) != key, "%s: %s exists" % [locale, key])
+		for line in [tr("DAILY_FIRST"), tr("DAILY_IQ_TODAY") % 118, tr("DAILY_USED"), tr("FIRST_IQ"), "%s  %d" % [tr("DAILY_BEST"), 99999]]:
+			var text: String = game.hud.with_count(line, 30)
+			if text.ends_with(tr("STREAK_DAYS_SHORT") % 30):
+				shorts += 1
+			var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 10.0
+			_check(w <= 720.0, "%s: \"%s\" fits the start screen (%.0f of 720)" % [locale, text, w])
+	TranslationServer.set_locale("en")
+	_check(shorts <= 3, "the short form is the exception (%d of 30 lines)" % shorts)
 	await _drop(game)

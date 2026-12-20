@@ -36,6 +36,7 @@ const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
 const COUNT_TIME := 0.25  ## seconds for the final score to count up
 const DAILY_DOT := 14  ## the dot on DAILY, in units
+const START_LINE_W := 720.0  ## the start screen's record line may be this wide at most
 const MIN_TOUCH := 96.0  ## a button's touch area, at least: 48 dp on a 360 dp phone (720 units)
 
 ## Game modes, in the order of the picker, with their translation keys. Every
@@ -73,6 +74,7 @@ const REASONS := {
 
 var shop_panel: ShopPanel  ## Main listens to it and fills it
 ## Set by Main: today's INTRUSO attempt is used, so the start screen says so.
+var daily_streak := 0  ## days in a row of dailies, shown with DAILY on from 2
 var daily_used := false
 var lobby_panel: LobbyPanel  ## HockeyGame listens to it and fills it
 
@@ -195,11 +197,17 @@ func _ready() -> void:
 func show_start(best: int, notice := "") -> void:
 	var first := tr("DAILY_FIRST") if _daily > 0 else tr("FIRST_RECORD")
 	_start_best.text = "%s  %d" % [tr(_best_key()), best] if best > 0 else first
+	var counted := _daily > 0 and daily_streak >= 2
 	if _mode == "intruso":
 		if _daily > 0 and daily_used:
-			_start_best.text = tr("DAILY_DONE_IQ") % best if best > 0 else tr("DAILY_USED")
+			# With the count, "other tries don't count" would not fit the
+			# screen: it stays in the DAILY notice and on the result.
+			var done := tr("DAILY_IQ_TODAY") if counted else tr("DAILY_DONE_IQ")
+			_start_best.text = done % best if best > 0 else tr("DAILY_USED")
 		else:
 			_start_best.text = tr("BEST_IQ") % best if best > 0 else tr("FIRST_IQ")
+	if counted:
+		_start_best.text = with_count(_start_best.text, daily_streak)
 	_set_panel(_start)
 	_top.visible = false
 	if not notice.is_empty():
@@ -1047,6 +1055,18 @@ func _build_daily_dot() -> void:
 	_daily_dot.offset_top = 10.0
 	_daily_dot.offset_bottom = 10.0 + DAILY_DOT
 	_daily_button.add_child(_daily_dot)
+
+
+## A start line with the days in a row after it: "· 4 DAYS IN A ROW", or the
+## short "· 4 DAYS" where the whole line would not fit the screen (the label
+## does not wrap).
+func with_count(line: String, days: int) -> String:
+	var full := line + " · " + tr("STREAK_DAYS") % days
+	var ls := _start_best.label_settings
+	var width := ls.font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, ls.font_size).x
+	if width + ls.outline_size <= START_LINE_W:
+		return full
+	return line + " · " + tr("STREAK_DAYS_SHORT") % days
 
 
 ## Shows the dot while today's challenge waits to be played.
