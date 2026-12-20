@@ -22,6 +22,7 @@ func _init() -> void:
 	_test_never_stops_getting_harder()
 	_test_chains_and_big_groups()
 	_test_late_game_stays_fair()
+	_test_landed_signal()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -347,3 +348,20 @@ func _test_late_game_stays_fair() -> void:
 					r.window(o, r.speed_at(o.x)) >= RunnerScript.MIN_WINDOW_END,
 					"cacti too wide late: seed %d obstacle %d" % [sd, o.index]
 				)
+
+
+## The view squashes the dino on landing: the rules say when.
+func _test_landed_signal() -> void:
+	var r = RunnerScript.new(720.0, 5)
+	var landed := [0]
+	r.landed.connect(func() -> void: landed[0] += 1)
+	r.start()
+	r.tap()
+	var t := 0.0
+	while r.airborne and t < 3.0:
+		r.update(DT)
+		t += DT
+	_check(not r.airborne and landed[0] == 1, "one jump, one landing (got %d)" % landed[0])
+	for i in 30:
+		r.update(DT)
+	_check(landed[0] == 1, "no landing while running")

@@ -15,6 +15,7 @@ extends RunRules
 ## x grows to the right; heights grow upward from the ground, in pixels.
 
 signal jumped
+signal landed  ## back on the ground
 signal milestone(score: int)
 
 enum Kind { SMALL, LARGE, BIRD_LOW, BIRD_HIGH }
@@ -152,6 +153,7 @@ func update(delta: float) -> void:
 				height = 0.0
 				vy = 0.0
 				airborne = false
+				landed.emit()
 				if _buffer > 0.0:
 					_jump()
 		var o := _collision()

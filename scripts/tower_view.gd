@@ -54,6 +54,7 @@ func reset(rules: RunRules) -> void:
 	_death_t = 0.0
 	_hold = 0.0
 	_flash = 0.0
+	squash = Feel.Squash.new()
 	queue_redraw()
 
 
@@ -99,6 +100,7 @@ func tick(delta: float) -> void:
 		_fall_vel.y += 1500.0 * tower.unit * delta
 		_fall_pos += _fall_vel * delta
 	_flash = maxf(0.0, _flash - delta)
+	squash.tick(delta)
 	queue_redraw()
 
 
@@ -318,6 +320,13 @@ func _draw_ball(neon: Color) -> void:
 		var t := clampf(_death_t / 0.7, 0.0, 1.0)
 		r *= 1.0 - t * 0.4
 		alpha = 1.0 - t * 0.8
+	elif squash.busy():
+		# Squashed around where it touches the ramp.
+		var contact := pos + Vector2(0.0, r)
+		draw_set_transform(contact, 0.0, squash.scale())
+		BallLook.draw_ball(self, ball_look, pos - contact, r, neon, alpha)
+		draw_set_transform(Vector2.ZERO)
+		return
 	BallLook.draw_ball(self, ball_look, pos, r, neon, alpha)
 
 

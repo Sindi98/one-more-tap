@@ -24,6 +24,7 @@ var _buy: AudioStreamWAV
 var _hit: AudioStreamWAV
 var _goal: AudioStreamWAV
 var _wrong: AudioStreamWAV
+var _thud: AudioStreamWAV
 var _perfect: Array[AudioStreamWAV] = []
 
 
@@ -43,6 +44,7 @@ func _ready() -> void:
 	_buy = _make([[C5 * 2.0, 0.06], [C5 * 3.0, 0.16]], "triangle", 0.26)
 	_hit = _make([[620.0, 0.03]], "square", 0.15, 0.7)
 	_wrong = _make([[C5 * 0.75, 0.07], [C5 * 0.6, 0.13]], "triangle", 0.2)
+	_thud = _make([[150.0, 0.04]], "triangle", 0.12, 0.6)
 	_goal = _make([[C5, 0.07], [C5 * 1.5, 0.07], [C5 * 2.0, 0.2]], "square", 0.18)
 	# Quieter as the scale climbs, about 3 dB from bottom to top: higher notes
 	# sound louder, so each step stays as loud as the last.
@@ -72,6 +74,11 @@ static func perfect_index(combo: int) -> int:
 
 func jump() -> void:
 	_play(_jump)
+
+
+## TORRE and DINO: back down, soft and low.
+func thud() -> void:
+	_play(_thud)
 
 
 ## Every 100 points in DINO.

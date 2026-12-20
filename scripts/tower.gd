@@ -13,6 +13,7 @@ extends RunRules
 ## three holes in a row, to clear in rhythm.
 
 signal jumped(perfect: bool, combo: int)
+signal landed(cleared: bool)  ## back on the ramp safely; cleared: over the hole
 
 # Tuning, in pixels at a 390 px wide playfield (scaled to the real width).
 const BASE_WIDTH := 390.0
@@ -169,12 +170,14 @@ func _land() -> void:
 	if at > h.start and at < h.end:
 		_die("early")
 		return
-	if at >= h.end:
+	var over := at >= h.end
+	if over:
 		next += 1
 		cleared += 1
 		score = cleared + bonus
 		_ensure_ahead()
 		scored.emit(score)
+	landed.emit(over)
 
 
 ## Full speed (px/s) with `holes_cleared` holes behind.

@@ -18,6 +18,7 @@ var _death_t := 0.0
 var _fall_pos := Vector2.ZERO
 var _fall_vel := Vector2.ZERO
 var _flash := 0.0  ## seconds left of the white flash on the platform reached (a streak step)
+var _squash_angle := 0.0  ## the direction the ball was going when it turned
 
 
 func reset(rules: RunRules) -> void:
@@ -28,6 +29,7 @@ func reset(rules: RunRules) -> void:
 	_death_t = 0.0
 	_hold = 0.0
 	_flash = 0.0
+	squash = Feel.Squash.new()
 	queue_redraw()
 
 
@@ -82,7 +84,14 @@ func tick(delta: float) -> void:
 		_fall_pos += _fall_vel * delta
 		_fall_vel *= pow(0.1, delta)
 	_flash = maxf(0.0, _flash - delta)
+	squash.tick(delta)
 	queue_redraw()
+
+
+## A turn: the ball squashes for a moment along the way it was going.
+func on_turned(dir: Vector2) -> void:
+	_squash_angle = dir.angle()
+	squash.kick(Feel.TURN_SQUASH, Feel.TURN_TIME)
 
 
 ## A streak step: the platform just reached flashes white.
@@ -210,6 +219,11 @@ func _draw_ball(neon: Color) -> void:
 		var t := clampf(_death_t / 0.5, 0.0, 1.0)
 		r *= 1.0 - t * 0.85  # falling off the track: shrink away
 		alpha = 1.0 - t * 0.6
+	elif squash.busy():
+		draw_set_transform(pos, _squash_angle, squash.scale())
+		BallLook.draw_ball(self, ball_look, Vector2.ZERO, r, neon, alpha)
+		draw_set_transform(Vector2.ZERO)
+		return
 	BallLook.draw_ball(self, ball_look, pos, r, neon, alpha)
 
 

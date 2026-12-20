@@ -328,10 +328,12 @@ func _new_run() -> void:
 		"tower":
 			var tower := Tower.new(PLAYFIELD_WIDTH, run_seed)
 			tower.jumped.connect(_on_jumped)
+			tower.landed.connect(func(_cleared: bool) -> void: _on_landed())
 			run = tower
 		"runner":
 			var runner := Runner.new(PLAYFIELD_WIDTH, run_seed)
 			runner.jumped.connect(_on_runner_jumped)
+			runner.landed.connect(_on_landed)
 			runner.milestone.connect(_on_milestone)
 			run = runner
 		"intruso":
@@ -580,13 +582,25 @@ func _on_finished(_iq: int) -> void:
 
 
 func _on_turned(perfect: bool, combo: int, snap: Vector2) -> void:
+	var world := views[mode] as WorldView
 	if perfect:
-		(views[mode] as WorldView).snap_ball(snap)
+		world.snap_ball(snap)
+	world.on_turned(Track.DIRS[(run as Track).ball_dir ^ 1])
 	_reward(perfect, combo, sfx.tick)
 
 
 func _on_jumped(perfect: bool, combo: int) -> void:
+	views[mode].on_jumped()
 	_reward(perfect, combo, sfx.jump)
+
+
+## TORRE and DINO: back down. Small: a squash, a little dust, a soft thud.
+func _on_landed() -> void:
+	var view: ModeView = views[mode]
+	view.on_landed()
+	var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
+	fx.burst(view.ball_position() + Vector2(0.0, 8.0 * run.unit), 5, Color(neon, 0.6), 0.4)
+	sfx.thud()
 
 
 ## Feedback for a turn or a jump: a perfect one climbs the combo scale.
@@ -624,6 +638,7 @@ func _reward(perfect: bool, combo: int, plain_sound: Callable) -> void:
 
 
 func _on_runner_jumped() -> void:
+	views[mode].on_jumped()
 	var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
 	var runner := run as Runner
 	fx.burst(Vector2(runner.x + 18.0 * run.unit, 0.0), 5, neon, 0.4)  # dust from the feet

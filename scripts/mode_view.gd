@@ -12,6 +12,9 @@ var view_rect := Rect2()  ## visible world area, set by Main every frame
 var fx: Fx  ## sparks and labels, set by Main
 
 var _hold := 0.0  ## seconds left of the death's freeze (see Feel.HOLD)
+## The ball's (or the dino's) squash and stretch: drawing only, the hitbox
+## never changes.
+var squash := Feel.Squash.new()
 
 
 func reset(_rules: RunRules) -> void:
@@ -40,6 +43,16 @@ func start_fall() -> void:
 ## Continue after the video: the player is back, alive.
 func revive() -> void:
 	pass
+
+
+## Back down: a squash that springs back.
+func on_landed() -> void:
+	squash.kick(Feel.LAND_SQUASH, Feel.SQUASH_TIME)
+
+
+## Off the ground: a small stretch.
+func on_jumped() -> void:
+	squash.kick(Feel.TAKEOFF_STRETCH, Feel.SQUASH_TIME)
 
 
 ## The death holds still for a moment before the fall: a hit, not a jitter.

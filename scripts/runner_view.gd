@@ -167,6 +167,7 @@ func reset(rules: RunRules) -> void:
 	_dying = false
 	_death_t = 0.0
 	_hold = 0.0
+	squash = Feel.Squash.new()
 	queue_redraw()
 
 
@@ -199,6 +200,7 @@ func tick(delta: float) -> void:
 	_time += delta
 	if _dying and not _tick_hold(delta):
 		_death_t += delta
+	squash.tick(delta)
 	queue_redraw()
 
 
@@ -320,6 +322,13 @@ func _draw_dino(neon: Color) -> void:
 	if runner.started and runner.alive and not runner.airborne:
 		legs = "left" if int(runner.x / (STRIDE * u)) % 2 == 0 else "right"
 	var color := HOT if _dying else neon
+	if squash.busy() and not _dying:
+		# Squashed or stretched around its feet.
+		var feet := Vector2(rect.get_center().x, rect.end.y)
+		draw_set_transform(feet, 0.0, squash.scale())
+		_sprite(_tex["dino_" + legs], Rect2(rect.position - feet, rect.size), color)
+		draw_set_transform(Vector2.ZERO)
+		return
 	_sprite(_tex["dino_" + legs], rect, color)
 	# The eye: a dark pixel, closed now and then while waiting, a cross when hit.
 	var px := PIXEL * u

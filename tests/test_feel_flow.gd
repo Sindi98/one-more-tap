@@ -27,6 +27,9 @@ func _initialize() -> void:
 	for m in ["zigzag", "tower"]:
 		await _test_streak_grows(m)
 		await _test_words_show_once(m)
+	await _test_landing_squashes("tower")
+	await _test_landing_squashes("runner")
+	await _test_turn_squashes()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -193,3 +196,40 @@ func _test_words_show_once(mode: String) -> void:
 	_check(tr("PERFECT") in game.hud._combo.text, "%s: the words in the HUD" % mode)
 	await _drop(game)
 
+
+# --- landings and turns --------------------------------------------------------
+
+
+func _playing(sfx, stream) -> bool:
+	for p in sfx._players:
+		if p.stream == stream and p.playing:
+			return true
+	return false
+
+
+func _test_landing_squashes(mode: String) -> void:
+	var game = await _game(mode)
+	game._press()
+	var view = game.views[mode]
+	var landed := [false]
+	game.run.landed.connect(func(_c = null) -> void: landed[0] = true)
+	game.run.tap()  # a jump right away: TORRE's first hole is far, DINO's road is clear
+	_run(game, _never, func() -> bool: return landed[0] or game.state != game.State.PLAYING)
+	_check(landed[0] and game.state == game.State.PLAYING, "%s: the jump lands" % mode)
+	_check(view.squash.busy() and view.squash.scale().y < 1.0, "%s: squashed on landing" % mode)
+	_check(_playing(game.sfx, game.sfx._thud), "%s: with a soft thud" % mode)
+	_check(game.trauma.value == 0.0, "%s: and no shake" % mode)
+	for i in 8:
+		game._process(DT)
+	_check(view.squash.scale() == Vector2.ONE, "%s: round again a moment later" % mode)
+	await _drop(game)
+
+
+func _test_turn_squashes() -> void:
+	var game = await _game("zigzag")
+	game._press()
+	var view = game.views["zigzag"]
+	game.run.tap()
+	_check(view.squash.busy(), "zigzag: a turn squashes the ball")
+	_check(game.trauma.value == 0.0, "zigzag: and does not shake")
+	await _drop(game)
