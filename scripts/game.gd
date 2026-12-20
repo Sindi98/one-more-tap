@@ -69,6 +69,8 @@ var daily_on := false  ## the start screen plays the daily challenge, not a rand
 
 var _state_time := 0.0
 var _new_record := false  ## the run just lost set a new record
+var _beat_best := false  ## and it beat an earlier best above 0 (not a first score)
+var _end_sounded := false  ## the game over's sound and pop played (not again back from the shop)
 var _best_before := 0  ## the record before that run (INTRUSO's result shows it on the scale)
 var _unlocked_looks := PackedStringArray()  ## names of the looks that record unlocked
 var trauma := Feel.Trauma.new()  ## the camera's shake (see Feel)
@@ -396,6 +398,7 @@ func _new_run() -> void:
 	fx.reset(run.unit)
 	_reward_score = 0
 	_combo = 0
+	_end_sounded = false
 	views[mode].reset(run)
 	_cam = views[mode].camera_target(size, false)
 	hud.set_score(0)
@@ -448,13 +451,17 @@ func _show_over() -> void:
 		if _run_counts and daily.record_first(mode, _run_day, value) and value > best[mode]:
 			_new_record = true
 			best[mode] = value
+		_beat_best = _new_record and _best_before > 0
 	elif _run_day >= 0:
 		# The daily challenge has a best of the day of its own: the records,
 		# and the looks they unlock, are for random tracks.
+		var day_before := daily.best_of(mode)
 		_new_record = daily.record(mode, _run_day, value)
+		_beat_best = _new_record and day_before > 0
 	else:
 		_new_record = value > best[mode]
 		beat_record = _new_record and best[mode] > 0  # the first run always sets one
+		_beat_best = beat_record
 		if _new_record:
 			for id in Catalog.LOOKS:
 				var unlock: Array = Catalog.LOOKS[id].get("unlock", [])
@@ -466,10 +473,7 @@ func _show_over() -> void:
 				):
 					_unlocked_looks.append(tr(Catalog.LOOKS[id]["name"]))
 			best[mode] = value
-	if _new_record:
-		sfx.record()
-	elif _is_test():
-		sfx.milestone()
+	# The sound waits for the panel: never under an interstitial.
 	reviews.run_finished()
 	_save()
 	hud.set_best(0 if _is_test() else _shown_best())
@@ -491,11 +495,15 @@ func _show_over() -> void:
 
 func _show_over_panel() -> void:
 	_set_state(State.OVER)
+	var first := not _end_sounded  # back from the shop: no count, pop or jingle again
+	_end_sounded = true
 	if _is_test():
 		var test := run as Intruso
 		hud.show_result(
 			test.iq, _best_before, _new_record, test.correct, _result_note(), social.can_share()
 		)
+		if first:
+			_end_sound(test.iq)
 		return
 	hud.show_over(
 		run.score,
@@ -506,8 +514,46 @@ func _show_over_panel() -> void:
 		_unlocked_looks,
 		_continue_offer(),
 		shop.inventory.tokens,
-		social.can_share()
+		social.can_share(),
+		first
 	)
+	if first:
+		_end_sound(run.score)
+
+
+## The game over's sound, when its panel shows (after an interstitial, if one
+## came), once per run. The record jingle only for a beaten best above 0: a
+## first score gets a smaller pop and a lighter sound. INTRUSO without a beaten
+## best: a sound that fits the IQ's band.
+func _end_sound(value: int) -> void:
+	if _is_test():
+		if _beat_best:
+			sfx.record()
+			if value >= 130:
+				sfx.sparkle()
+		else:
+			sfx.result(Intruso.band_for(value))
+		return
+	if not _new_record:
+		return
+	if _beat_best:
+		sfx.record()
+	else:
+		sfx.milestone()
+	hud.record_pop(_beat_best)
+	_record_burst(_beat_best)
+
+
+## Sparks behind the NEW RECORD line, once the panel has been laid out (the
+## frame it shows, its rows are not placed yet).
+func _record_burst(big: bool) -> void:
+	await get_tree().process_frame
+	if state != State.OVER:
+		return
+	var neon := Color.from_hsv(_hue / 360.0, 0.78, 1.0)
+	var screen := get_viewport_rect().size
+	var at := camera.get_screen_center_position() - screen * 0.5 + hud.record_center()
+	fx.burst(at, 24 if big else 10, neon, 1.2)
 
 
 ## Only while the results are still on screen: never over a run.

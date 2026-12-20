@@ -34,6 +34,7 @@ const MODE_BUTTON_W := 206.0
 const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
 const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
+const COUNT_TIME := 0.25  ## seconds for the final score to count up
 const MIN_TOUCH := 96.0  ## a button's touch area, at least: 48 dp on a 360 dp phone (720 units)
 
 ## Game modes, in the order of the picker, with their translation keys. Every
@@ -151,6 +152,7 @@ var _consent_available := false
 var _app: Button
 var _card: ShareCard
 var _combo_tween: Tween
+var _final_tween: Tween
 var _score_tween: Tween
 
 
@@ -281,7 +283,8 @@ func show_over(
 	unlocked: PackedStringArray,
 	offer: String,
 	tokens: int,
-	can_share: bool
+	can_share: bool,
+	animate := true
 ) -> void:
 	var reasons: Dictionary = REASONS[_mode]
 	var r: Array = reasons.get(reason, reasons["late"])
@@ -289,6 +292,8 @@ func show_over(
 	_reason.text = tr(r[0])
 	_reason_sub.text = tr(r[1])
 	_final.text = _format(score)
+	if animate:
+		_count_up(score)
 	var new_key := "DAILY_NEW_RECORD" if _daily > 0 else "NEW_RECORD"
 	_record.text = tr(new_key) if new_record else "%s  %d" % [tr(_best_key()), best]
 	_record.label_settings.font_color = _neon if new_record else MUTED
@@ -302,6 +307,38 @@ func show_over(
 	_top.visible = false
 	_over_box.modulate.a = 0.0
 	create_tween().tween_property(_over_box, "modulate:a", 1.0, 0.18)
+
+
+## The score counts up from 0: quick (COUNT_TIME), so a fast retry is never
+## held up. A tap after the lock restarts as before, mid-count or not.
+func _count_up(score: int) -> void:
+	if _final_tween:
+		_final_tween.kill()
+	_final.text = _format(0)
+	_final_tween = create_tween()
+	var show := func(v: float) -> void: _final.text = _format(roundi(v))
+	_final_tween.tween_method(show, 0.0, float(score), COUNT_TIME).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+
+
+## The count is over: the score is on screen.
+func count_done() -> bool:
+	return _final_tween == null or not _final_tween.is_running()
+
+
+## NEW RECORD pops: big when it beat an earlier best, smaller for a first score.
+func record_pop(big: bool) -> void:
+	_record.pivot_offset = _record.size * 0.5
+	var t := create_tween()
+	if big:
+		t.tween_property(_record, "scale", Vector2(1.2, 1.2), 0.15).from(Vector2.ZERO).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t.tween_property(_record, "scale", Vector2.ONE, 0.1)
+	else:
+		t.tween_property(_record, "scale", Vector2.ONE, 0.2).from(Vector2(0.6, 0.6)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## The centre of the record line on screen (the game bursts sparks behind it).
+func record_center() -> Vector2:
+	return _record.get_global_rect().get_center()
 
 
 ## INTRUSO's result, on the game over panel: the IQ, its band, the scale with

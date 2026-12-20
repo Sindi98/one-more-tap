@@ -9,7 +9,7 @@ extends SceneTree
 
 const SAVE_FILES := ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp", "user://save.cfg.bak.tmp", "user://save.broken.cfg"]
 const DT := 1.0 / 60.0
-const MAX_FRAMES := 60 * 120
+const MAX_FRAMES := 60 * 400  ## an INTRUSO test lasts about 4 minutes
 const ARCADE := ["zigzag", "tower", "runner"]
 
 var _fails := 0
@@ -38,6 +38,12 @@ func _initialize() -> void:
 	await _test_countdown_hides_intruso_train()
 	await _test_end_asks_twice()
 	_test_new_texts_fit()
+	await _test_first_score_is_not_a_triumph()
+	await _test_beaten_record_sounds_after_the_ad()
+	await _test_shop_round_trip_is_quiet()
+	await _test_intruso_band_sounds()
+	await _test_score_counts_up()
+	await _test_record_sparks_behind_the_line()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -398,3 +404,127 @@ func _test_new_texts_fit() -> void:
 			_check(text != c[0] or locale == "en", "%s: %s is translated" % [locale, c[0]])
 			_check(w <= c[1] - 24.0, "%s: %s (%s) fits: %.0f of %.0f" % [locale, c[0], text, w, c[1] - 24.0])
 	TranslationServer.set_locale("en")
+
+
+# --- the end of a run ----------------------------------------------------------
+
+
+func _sounding(game) -> Array:
+	var out := []
+	for p in game.sfx._players:
+		if p.playing:
+			out.append(p.stream)
+	return out
+
+
+## A run without taps, scored as `score`, up to its game over panel.
+func _end_run(game, score: int) -> void:
+	game._press()
+	_run(game, _never, func() -> bool: return game.state == game.State.DYING)
+	game.run.score = score
+	_run(game, _never, func() -> bool: return game.state != game.State.DYING)
+
+
+func _test_first_score_is_not_a_triumph() -> void:
+	_remove_saves()
+	var game = await _game()
+	_end_run(game, 3)
+	_check(game.state == game.State.OVER and game._new_record, "a first run sets the record")
+	var on := _sounding(game)
+	_check(game.sfx._milestone in on and not game.sfx._record in on, "with the light sound, not the jingle")
+	await _drop(game)
+
+
+## The record jingle played as the interstitial opened, and the panel showed
+## in silence after it.
+func _test_beaten_record_sounds_after_the_ad() -> void:
+	_remove_saves()
+	var game = await _game()
+	game.best["zigzag"] = 2
+	var fake = preload("res://tests/fake_ads.gd").new()
+	game.ads.add_child(fake)
+	game.ads._backend = fake
+	fake.interstitial = true
+	fake.hold_interstitial = true
+	game.ads.pacing = AdPacing.new(game.ads._now() - 1000.0)
+	for i in AdPacing.RUNS_BETWEEN:
+		game.ads.pacing.run_finished()
+	_end_run(game, 9)
+	_check(game.state == game.State.AD and fake.held_done.is_valid(), "an interstitial is up")
+	_check(not game.sfx._record in _sounding(game), "no jingle under the ad")
+	fake.held_done.call()
+	_check(game.state == game.State.OVER and game.sfx._record in _sounding(game), "the jingle with the panel, after the ad")
+	await _drop(game)
+
+
+func _test_shop_round_trip_is_quiet() -> void:
+	_remove_saves()
+	var game = await _game()
+	game.best["zigzag"] = 2
+	_end_run(game, 9)
+	for p in game.sfx._players:
+		p.stop()
+	game._state_time = 1.0
+	game._open_shop("extra")
+	game._on_shop_closed()
+	_check(game.state == game.State.OVER, "back on the game over")
+	var on := _sounding(game)
+	_check(not game.sfx._record in on and not game.sfx._milestone in on, "no jingle again")
+	await _drop(game)
+
+
+func _test_intruso_band_sounds() -> void:
+	_remove_saves()
+	var game = await _game("intruso")
+	game._press()
+	var oracle := func(g) -> void:
+		var r = g.run
+		if g.state == g.State.PLAYING and r.phase == Intruso.Phase.ARRIVE and r.train().intruder >= 0 and r.in_ring() == r.train().intruder:
+			g._press()
+	_run(game, oracle, func() -> bool: return game.state == game.State.OVER)
+	var on := _sounding(game)
+	_check(game.run.iq == 145, "the oracle scores 145 (got %d, %d right, mode %s)" % [game.run.iq, game.run.correct, game.mode])
+	_check(game.sfx._rise in on and game.sfx._sparkle in on and not game.sfx._record in on, "a first 145: rising notes and the sparkle, not the record jingle")
+	await _drop(game)
+	game = await _game("intruso")
+	game.best["intruso"] = 120
+	game._press()
+	_run(game, oracle, func() -> bool: return game.state == game.State.OVER)
+	_check(game.sfx._record in _sounding(game), "beating a best of 120: the record jingle")
+	await _drop(game)
+
+
+func _test_score_counts_up() -> void:
+	_remove_saves()
+	var game = await _game()
+	_end_run(game, 40)
+	_check(game.hud._final.text != "40", "the score counts up (shows %s at first)" % game.hud._final.text)
+	for i in 20:
+		await process_frame
+		game._process(DT)
+	_check(game.hud._final.text == "40" and game.hud.count_done(), "and lands on the score (%s)" % game.hud._final.text)
+	game._state_time = game.RESTART_LOCK + 0.01
+	game._press()
+	_check(game.state == game.State.PLAYING, "a tap after the lock still restarts")
+	await _drop(game)
+
+
+## The sparks of a NEW RECORD go off behind its line, not in a corner.
+func _test_record_sparks_behind_the_line() -> void:
+	_remove_saves()
+	var game = await _game()
+	game.best["zigzag"] = 2
+	_end_run(game, 9)
+	for i in 3:
+		await process_frame
+	var size: Vector2 = game.get_viewport_rect().size
+	var origin: Vector2 = game.camera.get_screen_center_position() - size * 0.5
+	var line: Vector2 = game.hud.record_center()
+	var near := 0
+	for q in game.fx._particles:
+		if (q["p"] - origin).distance_to(line) < 120.0:
+			near += 1
+	_check(line.y > 100.0, "the record line is laid out (at %s)" % line)
+	_check(near >= 10, "the record's sparks start behind its line (%d near it)" % near)
+	await _drop(game)
+

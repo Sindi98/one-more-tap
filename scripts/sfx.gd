@@ -33,6 +33,8 @@ var _hit: AudioStreamWAV
 var _goal: AudioStreamWAV
 var _wrong: AudioStreamWAV
 var _thud: AudioStreamWAV
+var _low: AudioStreamWAV
+var _rise: AudioStreamWAV
 var _perfect: Array[AudioStreamWAV] = []
 
 
@@ -54,6 +56,8 @@ func _ready() -> void:
 	_hit = _make([[620.0, 0.03]], "square", 0.15, 0.7)
 	_wrong = _make([[C5 * 0.75, 0.07], [C5 * 0.6, 0.13]], "triangle", 0.2)
 	_thud = _make([[150.0, 0.04]], "triangle", 0.12, 0.6)
+	_low = _make([[C5 * 0.5, 0.25]], "triangle", 0.14, 0.4)
+	_rise = _make([[C5, 0.07], [C5 * 1.26, 0.07], [C5 * 1.5, 0.14]], "triangle", 0.2)
 	_goal = _make([[C5, 0.07], [C5 * 1.5, 0.07], [C5 * 2.0, 0.2]], "square", 0.18)
 	# Quieter as the scale climbs, about 3 dB from bottom to top: higher notes
 	# sound louder, so each step stays as loud as the last.
@@ -83,6 +87,21 @@ static func perfect_index(combo: int) -> int:
 
 func jump() -> void:
 	_play(_jump)
+
+
+## INTRUSO's closing sound when no earlier best was beaten: it fits the band
+## (Intruso.band_for), so a low IQ never sounds like a triumph.
+func result(band: String) -> void:
+	match band:
+		"below":
+			_play(_low)  # soft and warm, not the sound of a mistake
+		"average":
+			milestone()
+		"above":
+			_play(_rise)
+		_:
+			_play(_rise)
+			sparkle()
 
 
 ## TORRE and DINO: back down, soft and low.
