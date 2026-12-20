@@ -33,7 +33,6 @@ const RESULT_WORDS := {
 	"false_alarm": "RESULT_NO_INTRUDER",
 	"missed": "RESULT_MISSED",
 }
-const LOCKED_MODE := "runner"  ## DINO opens after days in a row (see Streak)
 const PLAYFIELD_WIDTH := 720.0
 const SHOP_CAMERA_SHIFT := 0.2  ## shop open: the game behind slides down, below the cards
 const DEATH_PAUSE := 0.6  ## seconds of slow fall before the game over panel
@@ -354,13 +353,11 @@ func _on_end_pressed() -> void:
 
 ## Shows the mode's start screen with a fresh run behind it.
 func _set_mode(m: String) -> void:
-	if not _mode_open(m):
-		m = "zigzag"
 	mode = m
 	music.set_playlist(MODES[mode]["music"])
 	for k in views:
 		views[k].visible = k == mode
-	hud.set_mode(mode, _mode_locks(), _daily_number())
+	hud.set_mode(mode, _daily_number())
 	hud.set_best(0 if _is_test() else _shown_best())
 	hud.daily_used = daily_on and mode in Daily.FIRST_ONLY and daily.attempted_today(mode)
 	_new_run()
@@ -777,9 +774,6 @@ func _on_retry_pressed() -> void:
 func _on_mode_pressed(m: String) -> void:
 	if state != State.READY or m == mode:
 		return
-	if not _mode_open(m):
-		hud.show_start(_shown_best(), tr("DINO_LOCKED") % [Streak.DAYS_TO_UNLOCK, streak.days])
-		return
 	_set_mode(m)
 	_save()
 
@@ -992,27 +986,15 @@ func _is_test() -> bool:
 	return MODES[mode].get("test", false)
 
 
-func _mode_open(m: String) -> bool:
-	return m != LOCKED_MODE or streak.unlocked
-
-
-## Modes not open yet -> progress shown on their button.
-func _mode_locks() -> Dictionary:
-	if streak.unlocked:
-		return {}
-	return {LOCKED_MODE: "%d/%d" % [streak.days, Streak.DAYS_TO_UNLOCK]}
-
-
+## Days in a row are still counted (Streak), though they open nothing now:
+## every mode is open from the first launch.
 func _visit_today() -> void:
 	var today := Streak.day_number(Time.get_date_dict_from_system())
-	var opened := streak.visit(today)
+	streak.visit(today)
 	if daily.visit(today) and daily_on and state == State.READY:
 		_set_mode(mode)  # the track behind the start screen is today's
 	_save()
-	hud.set_mode(mode, _mode_locks(), _daily_number())
-	if opened and state == State.READY:
-		sfx.record()
-		hud.show_start(_shown_best(), tr("DINO_OPEN"))
+	hud.set_mode(mode, _daily_number())
 
 
 ## A picture of the run for a friend, with the link to the game.
@@ -1142,9 +1124,6 @@ func _load_save() -> void:
 		var player_name := str(cfg.get_value("hockey", "name", ""))
 		if not player_name.is_empty():
 			hockey.player_name = Lobby.clean_name(player_name)
-	# Played DINO before it had to be opened: it stays open.
-	if best[LOCKED_MODE] > 0:
-		streak.unlocked = true
 
 
 func _save() -> void:

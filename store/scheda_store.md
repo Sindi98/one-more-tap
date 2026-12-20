@@ -52,7 +52,7 @@ ZIGZAG: la pallina sale da sola e tu hai un solo comando. Tocca, e lei gira di 9
 
 TORRE: sali una spirale intorno a una torre che gira e salta i buchi della rampa, sempre più veloce, a ritmo.
 
-DINO: corri e salta cactus e uccelli, come nel gioco del browser senza internet. Si apre giocando tre giorni di fila.
+DINO: corri e salta cactus e uccelli, come nel gioco del browser senza internet.
 
 AIR HOCKEY con gli amici: crea una lobby sulla stessa Wi-Fi (non serve internet) o online, manda il codice in chat, dividetevi in squadre, 1 contro 1 o 2 contro 2, e trascinate la racchetta. Se manca qualcuno gioca la CPU, così puoi allenarti anche da solo. Senza account.
 
@@ -99,7 +99,7 @@ ZIGZAG: the ball climbs on its own and you have one control. Tap, and it turns 9
 
 TOWER: climb a spiral round a spinning tower and jump the holes in the ramp, faster and faster, in rhythm.
 
-DINO: run and jump cacti and birds, like in the browser's no-internet game. It opens when you play three days in a row.
+DINO: run and jump cacti and birds, like in the browser's no-internet game.
 
 AIR HOCKEY with friends: create a lobby on the same Wi-Fi (no internet needed) or online, send the code in a chat, split into teams, 1 vs 1 or 2 vs 2, and drag your mallet. If someone's missing, the CPU plays, so you can practise on your own too. No account needed.
 
@@ -146,7 +146,7 @@ ZIGZAG: la bola sube sola y tienes un solo control. Toca y gira 90°. Gira dentr
 
 TORRE: sube una espiral alrededor de una torre que gira y salta los huecos de la rampa, cada vez más rápido, al ritmo.
 
-DINO: corre y salta cactus y pájaros, como en el juego del navegador sin internet. Se abre jugando tres días seguidos.
+DINO: corre y salta cactus y pájaros, como en el juego del navegador sin internet.
 
 AIR HOCKEY con amigos: crea una sala en el mismo Wi-Fi (no hace falta internet) u online y manda el código por chat. Se juega por equipos, 1 contra 1 o 2 contra 2: arrastra tu paleta y mete gol. Si falta alguien, juega la CPU, así también puedes entrenar solo. Sin cuenta.
 
@@ -193,7 +193,7 @@ ZIGZAG: a bola sobe sozinha e você tem um só comando. Toque, e ela vira 90°. 
 
 TORRE: suba uma espiral em volta de uma torre que gira e pule os buracos da rampa, cada vez mais rápido, no ritmo.
 
-DINO: corra e pule cactos e pássaros, como no jogo do navegador sem internet. Ele é liberado quando você joga três dias seguidos.
+DINO: corra e pule cactos e pássaros, como no jogo do navegador sem internet.
 
 AIR HOCKEY com amigos: crie uma sala no mesmo Wi-Fi (não precisa de internet) ou online, mande o código no chat, dividam-se em times, 1 contra 1 ou 2 contra 2, e arraste seu batedor. Se faltar alguém, a CPU joga, então dá para treinar sozinho também. Sem conta.
 
@@ -240,7 +240,7 @@ ZIGZAG: Der Ball steigt von allein, und du hast nur einen Befehl. Tippe, und er 
 
 TURM: Steig eine Spirale um einen drehenden Turm hinauf und spring über die Löcher in der Rampe, immer schneller, im Rhythmus.
 
-DINO: Lauf und spring über Kakteen und Vögel, wie im Browserspiel ohne Internet. Er wird freigeschaltet, wenn du drei Tage in Folge spielst.
+DINO: Lauf und spring über Kakteen und Vögel, wie im Browserspiel ohne Internet.
 
 AIR HOCKEY mit Freunden: Erstell eine Lobby im selben WLAN (kein Internet nötig) oder online, schick den Code im Chat, teilt euch in Teams auf, 1 gegen 1 oder 2 gegen 2, und zieh deinen Schläger. Fehlt jemand, spielt die CPU, so kannst du auch allein trainieren. Ohne Konto.
 
@@ -287,7 +287,7 @@ ZIGZAG : la balle monte toute seule et tu n'as qu'une commande. Touche, et elle 
 
 TOUR : grimpe une spirale autour d'une tour qui tourne et saute les trous de la rampe, de plus en plus vite, en rythme.
 
-DINO : cours et saute par-dessus cactus et oiseaux, comme dans le jeu du navigateur sans internet. Il se débloque quand tu joues trois jours d'affilée.
+DINO : cours et saute par-dessus cactus et oiseaux, comme dans le jeu du navigateur sans internet.
 
 AIR HOCKEY entre amis : crée un salon sur le même Wi-Fi (pas besoin d'internet) ou en ligne, envoie le code dans un chat, formez les équipes, 1 contre 1 ou 2 contre 2, et fais glisser ton maillet. S'il manque quelqu'un, le CPU joue : tu peux aussi t'entraîner seul. Sans compte.
 
@@ -347,4 +347,4 @@ Per l'App Store la musica deve essere quella del gioco. Su YouTube attenzione al
 - **Acquisti in-app**: Sì, da 0,99 € a 9,99 € (prodotti e ID in `PUBBLICAZIONE.md`, passo 7)
 - **Sito web / email di supporto**: `https://sindi98.github.io/one-more-tap/` · onemoretap1998@gmail.com
 - **Informativa privacy**: `https://sindi98.github.io/one-more-tap/privacy.html`
-- **Note per la revisione Apple**: "Free arcade game with AdMob ads. Ads never appear during play. Interstitials appear only when a run has ended (at most every 3 runs and 90 seconds); a banner shows on the mode selection screen only. Each run costs one of 5 lives, which come back over time or all at once with an optional rewarded video; another optional rewarded video lets the player continue a run once. No login required. In-app purchases are in STILI on the start screen: cosmetic styles (non-consumable), Remove Ads (non-consumable: no ads, no banner and no lives limit from then on), Full Collection (non-consumable) and token packs (consumable, one token continues a run without a video). RIPRISTINA restores purchases. The third mode, DINO, opens after the game is opened on three days in a row; the other two modes are available at once. SFIDA (next to STILI) turns on the daily challenge: the same track for every player that day, with no continue. AIR HOCKEY (next to SFIDA) is a multiplayer mode: one player creates a lobby, on the same Wi-Fi (WI-FI: direct, no server; the others join from the list or with its 4-character code) or online (ONLINE: through our relay server; the others type its 5-character code). Online lobbies are private, joined by code only, with no chat. Empty places are played by the CPU, so it can be tried on a single device: AIR HOCKEY, then WI-FI or ONLINE, then INIZIA. The Local Network permission is used only for Wi-Fi lobbies."
+- **Note per la revisione Apple**: "Free arcade game with AdMob ads. Ads never appear during play. Interstitials appear only when a run has ended (at most every 3 runs and 90 seconds); a banner shows on the mode selection screen only. Each run costs one of 5 lives, which come back over time or all at once with an optional rewarded video; another optional rewarded video lets the player continue a run once. No login required. In-app purchases are in STILI on the start screen: cosmetic styles (non-consumable), Remove Ads (non-consumable: no ads, no banner and no lives limit from then on), Full Collection (non-consumable) and token packs (consumable, one token continues a run without a video). RIPRISTINA restores purchases. Every mode is available from the first launch. SFIDA (next to STILI) turns on the daily challenge: the same track for every player that day, with no continue. AIR HOCKEY (next to SFIDA) is a multiplayer mode: one player creates a lobby, on the same Wi-Fi (WI-FI: direct, no server; the others join from the list or with its 4-character code) or online (ONLINE: through our relay server; the others type its 5-character code). Online lobbies are private, joined by code only, with no chat. Empty places are played by the CPU, so it can be tried on a single device: AIR HOCKEY, then WI-FI or ONLINE, then INIZIA. The Local Network permission is used only for Wi-Fi lobbies."

@@ -34,6 +34,9 @@ func _initialize() -> void:
 	await _test_a_quick_fall_gives_the_life_back()
 	await _test_a_free_run_gives_nothing_back()
 	await _test_a_cut_save_is_read_from_its_copy()
+	await _test_dino_open_on_a_fresh_save()
+	await _test_dino_daily_on_day_one()
+	await _test_old_save_opens_on_dino()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -447,3 +450,54 @@ func _test_a_cut_save_is_read_from_its_copy() -> void:
 	_check(int(cfg.get_value("meta", "version", 0)) == SaveFile.VERSION, "with its version")
 	await _drop(game)
 
+
+
+# --- DINO open from install ------------------------------------------------------
+
+
+func _test_dino_open_on_a_fresh_save() -> void:
+	_remove_saves()
+	var game = await _game()
+	var text: String = game.hud._mode_buttons["runner"].text
+	_check(text == tr(Hud.MODE_NAMES["runner"]), "DINO's button has no day counter (reads %s)" % text)
+	game._on_mode_pressed("runner")
+	_check(game.mode == "runner", "DINO can be picked on the first day (mode %s)" % game.mode)
+	game._press()
+	_check(game.state == game.State.PLAYING and game.run is Runner, "and a tap starts a DINO run")
+	await _drop(game)
+
+
+## A friend's shared DINO challenge can be played the day the game is installed.
+func _test_dino_daily_on_day_one() -> void:
+	_remove_saves()
+	var game = await _game()
+	game._on_daily_pressed()
+	game._on_mode_pressed("runner")
+	_check(game.daily_on and game.mode == "runner", "today's DINO challenge can be picked on the first day")
+	game._press()
+	_check(game.state == game.State.PLAYING and game.run is Runner, "and played")
+	await _drop(game)
+
+
+func _old_save(days: int, best_runner: int) -> void:
+	_remove_saves()
+	var cfg := ConfigFile.new()
+	cfg.set_value("streak", "last_day", Streak.day_number(Time.get_date_dict_from_system()))
+	cfg.set_value("streak", "days", days)
+	cfg.set_value("streak", "dino", false)
+	cfg.set_value("settings", "mode", "runner")
+	cfg.set_value("score", "best_runner", best_runner)
+	cfg.set_value("meta", "version", SaveFile.VERSION)
+	cfg.save(SAVE)
+
+
+## A tester's save from before: two days of three, and DINO last picked.
+func _test_old_save_opens_on_dino() -> void:
+	_old_save(2, 0)
+	var game = await _game()
+	_check(game.mode == "runner", "a save at DINO 2/3 opens on DINO (mode %s)" % game.mode)
+	await _drop(game)
+	_old_save(1, 600)
+	game = await _game()
+	_check(game.shop.inventory.has_look("deserto", game.best), "a DINO record of 600 still gives DESERT")
+	await _drop(game)

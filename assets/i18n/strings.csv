@@ -66,20 +66,6 @@ STYLES,STYLES,STILI,ESTILOS,ESTILOS,STILE,STYLES
 NEW_STYLE,NEW STYLE: %s,NUOVO STILE: %s,NUEVO ESTILO: %s,NOVO ESTILO: %s,NEUER STIL: %s,NOUVEAU STYLE : %s
 CONTINUE_TOKEN,CONTINUE: use 1 token and carry on (you have %d),CONTINUA: usa 1 gettone e riparti (ne hai %d),CONTINUAR: usa 1 ficha y sigue (tienes %d),CONTINUAR: use 1 ficha e siga (você tem %d),WEITER: Nimm 1 Münze und spiel weiter (du hast %d),CONTINUER : utilise 1 jeton et repars (tu en as %d)
 CONTINUE_SHOP,Out of tokens: CONTINUE takes you to the shop,Gettoni finiti: CONTINUA ti porta al negozio,Sin fichas: CONTINUAR te lleva a la tienda,Sem fichas: CONTINUAR te leva à loja,Keine Münzen mehr: WEITER führt zum Shop,Plus de jetons : CONTINUER t'emmène à la boutique
-DINO_LOCKED,"DINO opens after %d days in a row.
-You're on day %d: come back tomorrow!","DINO si apre dopo %d giorni di fila.
-Sei al giorno %d: torna domani!","DINO se abre tras %d días seguidos.
-Vas por el día %d: ¡vuelve mañana!","DINO abre depois de %d dias seguidos.
-Você está no dia %d: volte amanhã!","DINO öffnet nach %d Tagen in Folge.
-Du bist bei Tag %d: Komm morgen wieder!","DINO s'ouvre après %d jours d'affilée.
-Tu en es au jour %d : reviens demain !"
-DINO_OPEN,"DINO IS OPEN!
-Jump cacti and birds: tap DINO below","DINO È APERTO!
-Salta cactus e uccelli: tocca DINO in basso","¡DINO ABIERTO!
-Salta cactus y pájaros: toca DINO abajo","DINO LIBERADO!
-Pule cactos e aves: toque em DINO abaixo","DINO IST OFFEN!
-Kakteen und Vögel warten: Tippe auf DINO","DINO DÉBLOQUÉ !
-Saute cactus et oiseaux : touche DINO"
 TOKENS_COUNT,TOKENS: %d,GETTONI: %d,FICHAS: %d,FICHAS: %d,MÜNZEN: %d,JETONS : %d
 TAB_COLORS,COLOURS,COLORI,COLORES,CORES,FARBEN,COULEURS
 TAB_BALL,BALL,PALLINA,BOLA,BOLA,BALL,BALLE

@@ -99,7 +99,6 @@ var _start_rules: Label
 var _prompt: Label
 var _modes: HBoxContainer
 var _mode_buttons := {}  ## mode -> Button
-var _mode_locks := {}  ## locked mode -> progress shown on its button, e.g. "1/3"
 var _daily := 0  ## number of the daily challenge being played, 0 for random tracks
 var _lives_views: Array[LivesView] = []  ## start, game over and no lives panels
 var _styles_row: HBoxContainer
@@ -402,13 +401,11 @@ func _set_result_mode(on: bool) -> void:
 
 
 ## Rules on the start screen, reasons on the game over panel, score digits and
-## the highlighted button of the picker all follow the mode. locked: the modes
-## not open yet, with the progress shown on their button, e.g. {"runner": "1/3"}.
+## the highlighted button of the picker all follow the mode.
 ## daily: the number of today's challenge when it is on (the records shown are
 ## today's), 0 for random tracks.
-func set_mode(mode: String, locked := {}, daily := 0) -> void:
+func set_mode(mode: String, daily := 0) -> void:
 	_mode = mode
-	_mode_locks = locked
 	_daily = daily
 	_style_daily()
 	if _notice_tween:
@@ -1012,14 +1009,11 @@ func _small_button(text: String, on_press: Callable) -> Button:
 	return b
 
 
-## The chosen mode is a filled button, the others are outlined. A locked mode
-## shows how far the player is.
+## The chosen mode is a filled button, the others are outlined.
 func _style_mode_buttons() -> void:
 	for mode in _mode_buttons:
 		var b: Button = _mode_buttons[mode]
 		b.text = tr(MODE_NAMES[mode])
-		if _mode_locks.has(mode):
-			b.text += " " + _mode_locks[mode]
 	UiKit.style_picker(_mode_buttons, _mode, _display, PICKER_FONT, _neon)
 
 
