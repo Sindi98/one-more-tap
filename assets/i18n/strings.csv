@@ -252,3 +252,5 @@ NEXT_CHALLENGE_H,New challenge in %d h,Nuova sfida tra %d h,Nuevo reto en %d h,N
 NEXT_CHALLENGE_MIN,New challenge in %d min,Nuova sfida tra %d min,Nuevo reto en %d min,Novo desafio em %d min,Neue Tages-Challenge in %d Min.,Nouveau défi dans %d min
 NEXT_CHALLENGE_READY,New challenge ready,Nuova sfida pronta,Nuevo reto listo,Novo desafio pronto,Neue Tages-Challenge bereit,Nouveau défi prêt
 STREAK_DAYS_LINE,%d days in a row,%d giorni di fila,%d días seguidos,%d dias seguidos,%d Tage in Folge,%d jours d'affilée
+STREAK_MILESTONE,%d DAYS IN A ROW!,%d GIORNI DI FILA!,¡%d DÍAS SEGUIDOS!,%d DIAS SEGUIDOS!,%d TAGE IN FOLGE!,%d JOURS D'AFFILÉE !
+STREAK_SHARE,%d days in a row.,%d giorni di fila.,%d días seguidos.,%d dias seguidos.,%d Tage in Folge.,%d jours d'affilée.

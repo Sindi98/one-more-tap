@@ -38,6 +38,11 @@ func _initialize() -> void:
 	await _test_line_above_the_buttons()
 	await _test_line_after_midnight()
 	await _test_daily_line_fits()
+	await _test_milestone_on_the_game_over()
+	await _test_milestone_with_intruso()
+	await _test_milestone_after_end()
+	await _test_no_milestone_at_4()
+	await _test_share_with_the_streak()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -420,3 +425,116 @@ func _test_daily_line_fits() -> void:
 			var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 			_check(w <= 680.0, "%s: \"%s\" fits the game over (%.0f of 680)" % [locale, text, w])
 	TranslationServer.set_locale("en")
+
+
+# --- milestones and sharing --------------------------------------------------------------
+
+
+func _sounding(game) -> Array:
+	var out := []
+	for p in game.sfx._players:
+		if p.playing:
+			out.append(p.stream)
+	return out
+
+
+func _quiet(game) -> void:
+	for p in game.sfx._players:
+		p.stop()
+
+
+## Real frames, so the score's count-up and the sound after it come.
+func _count_out(game) -> void:
+	for i in 60:
+		await process_frame
+		if game.hud.count_done():
+			break
+	for i in 3:
+		await process_frame
+
+
+## `days` in a row up to yesterday: today's first daily makes it one more.
+func _streak_until_yesterday(game, days: int) -> void:
+	game.daily.streak = days
+	game.daily.played_day = game.daily.day - 1
+
+
+func _test_milestone_on_the_game_over() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_streak_until_yesterday(game, 2)
+	_quiet(game)
+	_to_game_over(game)
+	await _count_out(game)
+	_check(game.daily.streak == 3, "today's daily makes 3 days (%d)" % game.daily.streak)
+	_check(_line(game).text == tr("STREAK_MILESTONE") % 3, "the line celebrates 3 days (%s)" % _line(game).text)
+	var on := _sounding(game)
+	_check(game.sfx._record in on, "with the record sound")
+	_check(not game.sfx._milestone in on, "and no other end sound")
+	game._check_day(1.0)
+	_check(_line(game).text == tr("STREAK_MILESTONE") % 3, "it stays while the panel is open")
+	await _drop(game)
+
+
+func _test_milestone_with_intruso() -> void:
+	_remove_saves()
+	var game = await _daily_game("intruso")
+	_streak_until_yesterday(game, 6)
+	_quiet(game)
+	_to_intruso_result(game)
+	var on := _sounding(game)
+	_check(_line(game).text == tr("STREAK_MILESTONE") % 7, "INTRUSO's result celebrates 7 days (%s)" % _line(game).text)
+	_check(game.sfx._record in on, "with the record sound")
+	_check(not (game.sfx._low in on or game.sfx._milestone in on or game.sfx._rise in on), "and not the IQ band's sound")
+	await _drop(game)
+
+
+## A milestone reached by a run with no game over shows on the start screen.
+func _test_milestone_after_end() -> void:
+	_remove_saves()
+	var game = await _daily_game("intruso")
+	_streak_until_yesterday(game, 6)
+	game._press()
+	_quiet(game)
+	game._pause()
+	game._on_end_pressed()
+	_check(game.state == game.State.READY, "END TEST goes back to the start screen")
+	_check(game.hud._start_rules.text == tr("STREAK_MILESTONE") % 7, "the start screen celebrates 7 days (%s)" % game.hud._start_rules.text)
+	_check(game.sfx._record in _sounding(game), "with the record sound")
+	await _drop(game)
+
+
+func _test_no_milestone_at_4() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_streak_until_yesterday(game, 3)
+	_quiet(game)
+	_to_game_over(game)
+	await _count_out(game)
+	_check(game.daily.streak == 4, "4 days in a row")
+	_check(_line(game).text != tr("STREAK_MILESTONE") % 4, "4 is not a milestone (%s)" % _line(game).text)
+	_check(not game.sfx._record in _sounding(game), "no record sound for a 0-point run")
+	await _drop(game)
+
+
+func _test_share_with_the_streak() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_streak_until_yesterday(game, 3)
+	_to_game_over(game)
+	var text: String = game._share_text()
+	_check(text.find(tr("STREAK_SHARE") % 4 + " " + Social.SITE_URL) >= 0, "the share text says 4 days in a row, before the link (%s)" % text)
+	await _drop(game)
+	_remove_saves()
+	game = await _daily_game()
+	_to_game_over(game)
+	_check(game._share_text().find(tr("STREAK_SHARE") % 1) < 0, "one day: not in the share text")
+	await _drop(game)
+	_remove_saves()
+	game = await _daily_game("intruso")
+	game.daily.attempt_day["intruso"] = game.daily.day  # today's attempt already used
+	_streak_until_yesterday(game, 3)
+	game.daily.play(game.daily.day)
+	_to_intruso_result(game)
+	_check(game._share_text() == tr("SHARE_TEXT_INTRUSO") % [game._result(), Social.SITE_URL], "a practice retry is shared as before")
+	await _drop(game)
