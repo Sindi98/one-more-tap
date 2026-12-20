@@ -33,7 +33,6 @@ const RESULT_WORDS := {
 	"false_alarm": "RESULT_NO_INTRUDER",
 	"missed": "RESULT_MISSED",
 }
-const LOCKED_MODE := "runner"  ## DINO opens after days in a row (see Streak)
 const PLAYFIELD_WIDTH := 720.0
 const SHOP_CAMERA_SHIFT := 0.2  ## shop open: the game behind slides down, below the cards
 const DEATH_PAUSE := 0.6  ## seconds of slow fall before the game over panel
@@ -69,6 +68,7 @@ var daily_on := false  ## the start screen plays the daily challenge, not a rand
 
 var _state_time := 0.0
 var _new_record := false  ## the run just lost set a new record
+var tip_high_seen := false  ## the first high bird's DON'T JUMP has been shown and met: never again
 var _beat_best := false  ## and it beat an earlier best above 0 (not a first score)
 var _end_sounded := false  ## the game over's sound and pop played (not again back from the shop)
 var _best_before := 0  ## the record before that run (INTRUSO's result shows it on the scale)
@@ -173,6 +173,8 @@ func _process(delta: float) -> void:
 		State.PLAYING:
 			run.update(delta)
 			_run_time += delta
+			if run is Runner:
+				_update_high_bird_tip()
 		State.DYING:
 			if _state_time >= (TEST_END_PAUSE if _is_test() else DEATH_PAUSE):
 				_show_over()
@@ -354,13 +356,11 @@ func _on_end_pressed() -> void:
 
 ## Shows the mode's start screen with a fresh run behind it.
 func _set_mode(m: String) -> void:
-	if not _mode_open(m):
-		m = "zigzag"
 	mode = m
 	music.set_playlist(MODES[mode]["music"])
 	for k in views:
 		views[k].visible = k == mode
-	hud.set_mode(mode, _mode_locks(), _daily_number())
+	hud.set_mode(mode, _daily_number())
 	hud.set_best(0 if _is_test() else _shown_best())
 	hud.daily_used = daily_on and mode in Daily.FIRST_ONLY and daily.attempted_today(mode)
 	_new_run()
@@ -757,6 +757,8 @@ func _on_died(_reason: String) -> void:
 	if _life_spent and _run_time < REFUND_TIME:
 		lives.give_back()  # saved with the game over
 		_life_spent = false
+	if run is Runner:
+		_update_high_bird_tip()  # hitting the labelled bird counts as meeting it
 	_set_state(State.DYING)
 	views[mode].start_fall()
 	trauma.add(Feel.DEATH_TRAUMA)
@@ -776,9 +778,6 @@ func _on_retry_pressed() -> void:
 
 func _on_mode_pressed(m: String) -> void:
 	if state != State.READY or m == mode:
-		return
-	if not _mode_open(m):
-		hud.show_start(_shown_best(), tr("DINO_LOCKED") % [Streak.DAYS_TO_UNLOCK, streak.days])
 		return
 	_set_mode(m)
 	_save()
@@ -992,27 +991,37 @@ func _is_test() -> bool:
 	return MODES[mode].get("test", false)
 
 
-func _mode_open(m: String) -> bool:
-	return m != LOCKED_MODE or streak.unlocked
+## DON'T JUMP over the first high bird the player ever meets, once per install.
+## The bird counts as met when it reaches the dino (passed, or hit); a run lost
+## to something else before that leaves the label for the next high bird.
+func _update_high_bird_tip() -> void:
+	var view := views["runner"] as RunnerView
+	var r := run as Runner
+	if tip_high_seen or r == null:
+		view.tip_index = -1
+		return
+	for o in r.obstacles:
+		if o.index == view.tip_index and (o.passed or o == r.hit):
+			tip_high_seen = true
+			view.tip_index = -1
+			_save()
+			return
+	view.tip_index = -1
+	for o in r.obstacles:
+		if o.kind == Runner.Kind.BIRD_HIGH and not o.passed:
+			view.tip_index = o.index
+			return
 
 
-## Modes not open yet -> progress shown on their button.
-func _mode_locks() -> Dictionary:
-	if streak.unlocked:
-		return {}
-	return {LOCKED_MODE: "%d/%d" % [streak.days, Streak.DAYS_TO_UNLOCK]}
-
-
+## Days in a row are still counted (Streak), though they open nothing now:
+## every mode is open from the first launch.
 func _visit_today() -> void:
 	var today := Streak.day_number(Time.get_date_dict_from_system())
-	var opened := streak.visit(today)
+	streak.visit(today)
 	if daily.visit(today) and daily_on and state == State.READY:
 		_set_mode(mode)  # the track behind the start screen is today's
 	_save()
-	hud.set_mode(mode, _mode_locks(), _daily_number())
-	if opened and state == State.READY:
-		sfx.record()
-		hud.show_start(_shown_best(), tr("DINO_OPEN"))
+	hud.set_mode(mode, _daily_number())
 
 
 ## A picture of the run for a friend, with the link to the game.
@@ -1124,6 +1133,7 @@ func _load_save() -> void:
 		elif bool(cfg.get_value("settings", "muted", false)):
 			sound = Sound.OFF  # a save from before: "muted" was the only setting
 		vibrate_on = bool(cfg.get_value("settings", "vibrate", true))
+		tip_high_seen = bool(cfg.get_value("tips", "high_bird", false))
 		var saved := str(cfg.get_value("settings", "mode", mode))
 		if MODES.has(saved):
 			mode = saved
@@ -1142,9 +1152,6 @@ func _load_save() -> void:
 		var player_name := str(cfg.get_value("hockey", "name", ""))
 		if not player_name.is_empty():
 			hockey.player_name = Lobby.clean_name(player_name)
-	# Played DINO before it had to be opened: it stays open.
-	if best[LOCKED_MODE] > 0:
-		streak.unlocked = true
 
 
 func _save() -> void:
@@ -1155,6 +1162,7 @@ func _save() -> void:
 	cfg.set_value("settings", "sfx", sound != Sound.OFF)
 	cfg.set_value("settings", "vibrate", vibrate_on)
 	cfg.set_value("settings", "mode", mode)
+	cfg.set_value("tips", "high_bird", tip_high_seen)
 	cfg.set_value("lives", "count", lives.count)
 	cfg.set_value("lives", "since", lives.since)
 	cfg.set_value("review", "runs", reviews.runs)

@@ -7,9 +7,13 @@ extends RunRules
 ## birds; the high birds fly over a dino that stays on the ground. The score is
 ## the distance run.
 ##
-## It never stops getting harder: as the score grows the dino speeds up, birds
-## and large cacti come more often, and the time to react and the margin to
-## jump shrink, more and more slowly, towards limits that stay playable.
+## The first OPEN_POINTS teach: a wider margin to jump that blends into the
+## usual curve. From then on it never stops getting harder: as the score grows
+## the dino speeds up, birds and large cacti come more often, and the time to
+## react and the margin to jump shrink, more and more slowly, towards limits
+## that stay playable. From K_FROM points the jump also gets quicker with the
+## speed, at the same height, so the time to take off keeps shrinking instead
+## of growing as a jump covers more road.
 ## Further on come groups of four cacti and chains: obstacles right after a
 ## landing, to clear in rhythm.
 ## x grows to the right; heights grow upward from the ground, in pixels.
@@ -31,10 +35,13 @@ const CACTUS_LARGE := Vector2(26.0, 50.0)
 const CACTUS_GAP := 2.0  ## between the cacti of a group
 const BIRD := Vector2(42.0, 28.0)
 const BIRD_LOW_Y := 12.0  ## the low bird: jump over it
-const BIRD_HIGH_Y := 50.0  ## the high bird: it flies over a dino on the ground
+const BIRD_HIGH_Y := 62.0  ## the high bird: over a dino on the ground with a gap, above any jump
 const HIT_INSET := 3.0  ## obstacles can be hit a bit inside their drawing too
 const GRAVITY := 2300.0
 const JUMP_V := 620.0
+const K_FROM := 300.0  ## score from whose speed on the jump gets quicker (same height)
+const K_END := 1.5  ## how much quicker at top speed: air time divided by this
+const K_SHAPE := 0.8  ## how k grows with the speed: below 1, a little sooner than in a straight line
 const JUMP_BUFFER := 0.12  ## a tap this close before landing jumps on landing
 const POINTS_PER_PX := 0.04
 const MILESTONE := 100  ## a "ding" every 100 points
@@ -52,7 +59,9 @@ const GAP_EXTRA_END := 0.35
 ## Seconds in which a take-off clears an obstacle, at least: as it shrinks,
 ## wider groups of cacti fit.
 const MIN_WINDOW_START := 0.12
-const MIN_WINDOW_END := 0.08
+const MIN_WINDOW_END := 0.1  ## with the quicker jump, a lower floor let groups in at a step
+const OPEN_WINDOW := 0.22  ## the smallest window at the start of a run: the teaching stretch
+const OPEN_POINTS := 300.0  ## score by which the teaching stretch has blended into the usual curve
 const LARGE_START := 0.4  ## chance that a group is of large cacti
 const LARGE_END := 0.65
 const BIRDS_FROM := 250  ## score after which birds can appear
@@ -110,6 +119,7 @@ var _next_x := 0.0  ## where the next obstacle goes
 var _next_chained := false  ## the next obstacle comes right after the last one
 var _chain := 1  ## obstacles in the chain the last one belongs to
 var _buffer := 0.0  ## time left on a tap made in the air
+var jump_g := 0.0  ## gravity of the jump under way, fixed at take-off (px/s², scaled)
 var _slow := 1.0  ## speed factor, below 1 only for a moment after a continue
 
 
@@ -141,7 +151,7 @@ func update(delta: float) -> void:
 		return
 	_slow = minf(1.0, _slow + delta * (1.0 - REVIVE_SLOW) / REVIVE_RECOVER)
 	speed = speed_at(x) * _slow
-	var g := GRAVITY * unit
+	var g := jump_g
 	var steps := maxi(1, ceili(speed * delta / (3.0 * unit)))
 	var dt := delta / steps
 	for _i in steps:
@@ -186,7 +196,7 @@ func revive() -> bool:
 	height = 0.0
 	vy = 0.0
 	_buffer = 0.0
-	var clear_to := x + speed_at(x) * (REVIVE_RECOVER + air_time() + react_at(x))
+	var clear_to := x + speed_at(x) * (REVIVE_RECOVER + air_time(speed_at(x)) + react_at(x))
 	for i in range(obstacles.size() - 1, -1, -1):
 		var o := obstacles[i]
 		if o.right() >= x and o.x <= clear_to:
@@ -198,9 +208,29 @@ func revive() -> bool:
 	return true
 
 
-## Seconds from take-off to landing.
-func air_time() -> float:
-	return 2.0 * JUMP_V / GRAVITY
+## Seconds from take-off to landing, for a jump at speed v (px/s, scaled).
+func air_time(v: float) -> float:
+	return 2.0 * JUMP_V / GRAVITY / jump_scale(v)
+
+
+## How much quicker a jump at speed v (px/s, scaled) is than at the start,
+## same height: 1 up to the speed at K_FROM points, then growing with the speed
+## to K_END at the top speed.
+func jump_scale(v: float) -> float:
+	var v_from := _toward(V_START, V_END, K_FROM, V_POINTS)
+	var frac := clampf((v / unit - v_from) / (V_END - v_from), 0.0, 1.0)
+	return 1.0 + (K_END - 1.0) * pow(frac, K_SHAPE)
+
+
+## Gravity of a jump at speed v (px/s², scaled): k² times the usual.
+func jump_gravity(v: float) -> float:
+	var k := jump_scale(v)
+	return GRAVITY * unit * k * k
+
+
+## Take-off speed of a jump at speed v (px/s, scaled): k times the usual.
+func jump_speed(v: float) -> float:
+	return JUMP_V * unit * jump_scale(v)
 
 
 ## The part of the dino that can be hit (y up).
@@ -218,8 +248,8 @@ func dino_box() -> Rect2:
 func window(o: Obstacle, v: float) -> float:
 	var box := o.hitbox(HIT_INSET * unit)
 	var need := box.end.y - DINO_HIT.position.y * unit
-	var g := GRAVITY * unit
-	var apex := pow(JUMP_V * unit, 2.0) / (2.0 * g)
+	var g := jump_gravity(v)
+	var apex := pow(jump_speed(v), 2.0) / (2.0 * g)
 	if need >= apex:
 		return -1.0
 	var above := 2.0 * sqrt(2.0 * (apex - need) / g)
@@ -228,7 +258,8 @@ func window(o: Obstacle, v: float) -> float:
 
 func _jump() -> void:
 	airborne = true
-	vy = JUMP_V * unit
+	vy = jump_speed(speed)
+	jump_g = jump_gravity(speed)
 	_buffer = 0.0
 	jumps += 1
 	jumped.emit()
@@ -244,9 +275,14 @@ func react_at(at: float) -> float:
 	return _toward(REACT_START, REACT_END, _points(at), MIX_POINTS)
 
 
-## Seconds in which a take-off must clear every obstacle placed at `at`.
+## Seconds in which a take-off must clear every obstacle placed at `at`. The
+## first OPEN_POINTS teach: from OPEN_WINDOW, blending into the usual curve.
 func min_window_at(at: float) -> float:
-	return _toward(MIN_WINDOW_START, MIN_WINDOW_END, _points(at), MIX_POINTS)
+	var points := _points(at)
+	var usual := _toward(MIN_WINDOW_START, MIN_WINDOW_END, points, MIX_POINTS)
+	if points >= OPEN_POINTS:
+		return usual
+	return maxf(usual, lerpf(OPEN_WINDOW, usual, points / OPEN_POINTS))
 
 
 func _points(at: float) -> float:
@@ -322,11 +358,11 @@ func _add_obstacle() -> void:
 	if _next_chained:
 		_chain += 1
 		var react := _toward(CHAIN_REACT_START, CHAIN_REACT_END, points, MIX_POINTS)
-		_next_x = o.right() + v * (air_time() + react)
+		_next_x = o.right() + v * (air_time(v) + react)
 	else:
 		_chain = 1
 		var extra := _rng.randf() * _toward(GAP_EXTRA_START, GAP_EXTRA_END, points, MIX_POINTS)
-		_next_x = o.right() + v * (air_time() + react_at(at) + extra)
+		_next_x = o.right() + v * (air_time(v) + react_at(at) + extra)
 
 
 func _size_cacti(o: Obstacle) -> void:

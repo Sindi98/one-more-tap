@@ -34,6 +34,11 @@ func _initialize() -> void:
 	await _test_a_quick_fall_gives_the_life_back()
 	await _test_a_free_run_gives_nothing_back()
 	await _test_a_cut_save_is_read_from_its_copy()
+	await _test_dino_open_on_a_fresh_save()
+	await _test_dino_daily_on_day_one()
+	await _test_old_save_opens_on_dino()
+	await _test_label_once_per_install()
+	await _test_label_after_a_continue()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -447,3 +452,118 @@ func _test_a_cut_save_is_read_from_its_copy() -> void:
 	_check(int(cfg.get_value("meta", "version", 0)) == SaveFile.VERSION, "with its version")
 	await _drop(game)
 
+
+
+# --- DINO open from install ------------------------------------------------------
+
+
+func _test_dino_open_on_a_fresh_save() -> void:
+	_remove_saves()
+	var game = await _game()
+	var text: String = game.hud._mode_buttons["runner"].text
+	_check(text == tr(Hud.MODE_NAMES["runner"]), "DINO's button has no day counter (reads %s)" % text)
+	game._on_mode_pressed("runner")
+	_check(game.mode == "runner", "DINO can be picked on the first day (mode %s)" % game.mode)
+	game._press()
+	_check(game.state == game.State.PLAYING and game.run is Runner, "and a tap starts a DINO run")
+	await _drop(game)
+
+
+## A friend's shared DINO challenge can be played the day the game is installed.
+func _test_dino_daily_on_day_one() -> void:
+	_remove_saves()
+	var game = await _game()
+	game._on_daily_pressed()
+	game._on_mode_pressed("runner")
+	_check(game.daily_on and game.mode == "runner", "today's DINO challenge can be picked on the first day")
+	game._press()
+	_check(game.state == game.State.PLAYING and game.run is Runner, "and played")
+	await _drop(game)
+
+
+func _old_save(days: int, best_runner: int) -> void:
+	_remove_saves()
+	var cfg := ConfigFile.new()
+	cfg.set_value("streak", "last_day", Streak.day_number(Time.get_date_dict_from_system()))
+	cfg.set_value("streak", "days", days)
+	cfg.set_value("streak", "dino", false)
+	cfg.set_value("settings", "mode", "runner")
+	cfg.set_value("score", "best_runner", best_runner)
+	cfg.set_value("meta", "version", SaveFile.VERSION)
+	cfg.save(SAVE)
+
+
+## A tester's save from before: two days of three, and DINO last picked.
+func _test_old_save_opens_on_dino() -> void:
+	_old_save(2, 0)
+	var game = await _game()
+	_check(game.mode == "runner", "a save at DINO 2/3 opens on DINO (mode %s)" % game.mode)
+	await _drop(game)
+	_old_save(1, 600)
+	game = await _game()
+	_check(game.shop.inventory.has_look("deserto", game.best), "a DINO record of 600 still gives DESERT")
+	await _drop(game)
+
+
+# --- "DON'T JUMP" over the first high bird -----------------------------------------
+
+
+## Lays the road out ahead until a high bird is on it; returns it.
+func _first_high_bird(r: Runner) -> Runner.Obstacle:
+	while true:
+		for o in r.obstacles:
+			if o.kind == Runner.Kind.BIRD_HIGH:
+				return o
+		r.x = r._next_x
+		r._ensure_ahead()
+	return null
+
+
+func _dino_run(game) -> void:
+	game._on_mode_pressed("runner")
+	game._press()
+
+
+func _test_label_once_per_install() -> void:
+	_remove_saves()
+	var game = await _game()
+	_dino_run(game)
+	var bird := _first_high_bird(game.run)
+	game._update_high_bird_tip()
+	var view = game.views["runner"]
+	_check(view.tip_index == bird.index, "the first high bird gets DON'T JUMP (labels %d, bird %d)" % [view.tip_index, bird.index])
+	bird.passed = true
+	game._update_high_bird_tip()
+	_check(game.tip_high_seen and view.tip_index == -1, "once it has gone past, the label is done")
+	var cfg := ConfigFile.new()
+	_check(cfg.load(SAVE) == OK and bool(cfg.get_value("tips", "high_bird", false)), "and that is saved")
+	await _drop(game)
+	game = await _game()
+	_dino_run(game)
+	_first_high_bird(game.run)
+	game._update_high_bird_tip()
+	_check(game.views["runner"].tip_index == -1, "the next launch shows no label")
+	await _drop(game)
+
+
+## A CONTINUE clears the road ahead, and with it the bird that had the label.
+func _test_label_after_a_continue() -> void:
+	_remove_saves()
+	var game = await _game()
+	_dino_run(game)
+	var r: Runner = game.run
+	var bird := _first_high_bird(r)
+	game._update_high_bird_tip()
+	r.x = bird.x - 60.0 * r.unit
+	r._die(r.obstacles[0])
+	_check(r.revive(), "the run continues")
+	_check(not r.obstacles.has(bird), "the continue cleared the labelled bird")
+	game._update_high_bird_tip()
+	var view = game.views["runner"]
+	var labelled: bool = view.tip_index == -1
+	for o in r.obstacles:
+		if o.index == view.tip_index:
+			labelled = o.kind == Runner.Kind.BIRD_HIGH
+	_check(labelled, "the label moves to a high bird still ahead, or to none (%d)" % view.tip_index)
+	_check(not game.tip_high_seen, "a bird cleared away was never met")
+	await _drop(game)

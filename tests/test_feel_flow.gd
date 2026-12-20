@@ -84,7 +84,6 @@ func _game(mode := "zigzag") -> Node:
 	var game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	game.streak.unlocked = true
 	if game.mode != mode:
 		game._on_mode_pressed(mode)
 	return game
