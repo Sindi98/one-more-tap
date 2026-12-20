@@ -11,6 +11,7 @@ const PATH := "user://test_save_file/save.cfg"
 const BAK := PATH + ".bak"
 const TMP := PATH + ".tmp"
 const BROKEN := "user://test_save_file/save.broken.cfg"
+const BAK_PART := BAK + ".tmp"
 
 var _fails := 0
 
@@ -26,6 +27,8 @@ func _init() -> void:
 	_test_a_finished_temporary_file_is_put_back()
 	_test_an_unfinished_temporary_file_never_replaces_the_save()
 	_test_a_broken_save_is_not_made_the_copy()
+	_test_a_save_cut_between_lines_is_not_made_the_copy()
+	_test_a_copy_that_cannot_be_made_keeps_the_old_one()
 	_test_a_half_written_new_file_is_ignored()
 	_test_an_old_save_still_loads()
 	_test_nothing_saved_yet()
@@ -45,8 +48,8 @@ func _check(cond: bool, msg: String) -> void:
 
 func _clear() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
-	for p in [PATH, BAK, TMP, BROKEN]:
-		if FileAccess.file_exists(p):
+	for p in [PATH, BAK, TMP, BROKEN, BAK_PART]:
+		if FileAccess.file_exists(p) or DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(p)):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
 
@@ -228,4 +231,33 @@ func _test_a_broken_save_is_not_made_the_copy() -> void:
 	var bak := ConfigFile.new()
 	_check(bak.load(BAK) == OK and _best(bak) == 10, "the good copy stays the copy (got %d)" % _best(bak))
 	_check(_best(SaveFile.read(PATH)) == 11, "the new save is read")
+
+
+## A save cut between two lines still parses, with its end lost. After the
+## copy was read in its place, the next save must keep that good copy.
+func _test_a_save_cut_between_lines_is_not_made_the_copy() -> void:
+	_clear()
+	SaveFile.write(_cfg(10), PATH)
+	SaveFile.write(_cfg(20), PATH)
+	var text := _text(PATH)
+	_put(PATH, text.substr(0, text.find("[shop]")))
+	var cfg := SaveFile.read(PATH)
+	_check(_best(cfg) == 10, "the copy is read")
+	SaveFile.write(cfg, PATH)
+	var bak := ConfigFile.new()
+	_check(bak.load(BAK) == OK and int(bak.get_value("shop", "tokens", -1)) == 27, "the copy is still whole (tokens in it)")
+
+
+## No room for the copy (a phone full to the last block): the save goes ahead,
+## and the old copy stays as it was instead of being emptied.
+func _test_a_copy_that_cannot_be_made_keeps_the_old_one() -> void:
+	_clear()
+	SaveFile.write(_cfg(10), PATH)
+	SaveFile.write(_cfg(20), PATH)
+	DirAccess.make_dir_absolute(ProjectSettings.globalize_path(BAK_PART))  # the copy cannot be written there
+	_check(SaveFile.write(_cfg(30), PATH) == OK, "the save itself goes ahead")
+	_check(_best(SaveFile.read(PATH)) == 30, "and is read")
+	var bak := ConfigFile.new()
+	_check(bak.load(BAK) == OK and _best(bak) == 10, "the old copy is untouched (got %d)" % _best(bak))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(BAK_PART))
 

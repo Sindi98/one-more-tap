@@ -7,7 +7,7 @@ extends SceneTree
 ## Exit code 0 = all passed.
 
 const SAVE := "user://save.cfg"
-const SAVE_FILES := ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp", "user://save.broken.cfg"]
+const SAVE_FILES := ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp", "user://save.cfg.bak.tmp", "user://save.broken.cfg"]
 const DT := 1.0 / 60.0
 const MAX_FRAMES := 60 * 120
 
@@ -92,16 +92,47 @@ func _never(_game) -> void:
 	pass
 
 
-## Android Back, pressed on purpose: long enough after the last one that it
-## is not the same press held down (Android repeats a held Back).
-func _back(game) -> void:
-	game._last_back_ms = -100000
-	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+## The Back key as Godot passes it on Android: a key event, `echo` when it is
+## the repeat Android sends for a Back held down.
+func _back_key(game, echo: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_BACK
+	ev.physical_keycode = KEY_BACK
+	ev.pressed = true
+	ev.echo = echo
+	game._input(ev)
 
 
-## Android Back as the system repeats it when it is held a little long.
-func _back_repeat(game) -> void:
+## Two frames: the game decides on a Back once the key event that came with it
+## has arrived too.
+func _frames(game, n := 2) -> void:
+	for i in n:
+		game._process(DT)
+
+
+## Android Back pressed on purpose: the key and the request to go back (in
+## either order, a frame apart at most). Without the key, as with Android 16's
+## back gesture, only the request comes.
+func _back(game, with_key := true, key_after := false) -> void:
+	if with_key and not key_after:
+		_back_key(game, false)
 	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	if with_key and key_after:
+		_back_key(game, false)
+	_frames(game)
+
+
+## Android Back held a little long: Android sends the key again, as a repeat,
+## and Godot asks to go back again. key_after: the repeat key comes after the
+## request, a frame later.
+func _back_repeat(game, key_after := false) -> void:
+	if not key_after:
+		_back_key(game, true)
+	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	if key_after:
+		_frames(game, 1)
+		_back_key(game, true)
+	_frames(game)
 
 
 ## Esc on a desktop or in a browser.
@@ -263,8 +294,9 @@ func _test_back_after_a_continue_pauses() -> void:
 	await _drop(game)
 
 
-## Held a little long, Android sends Back twice: that is one press, not
-## "pause" and then "leave".
+## Held a little long, Android sends Back again, however late (half a second
+## or more): that is one press, not "pause" and then "leave". Pressed again on
+## purpose, quickly, it counts every time.
 func _test_holding_back_counts_once() -> void:
 	var game = await _game()
 	game._press()
@@ -272,8 +304,15 @@ func _test_holding_back_counts_once() -> void:
 	_back(game)
 	_back_repeat(game)
 	_check(game.state == game.State.PAUSED and game.run == run, "a held Back only pauses")
-	_back(game)
-	_check(game.state == game.State.READY, "Back pressed again leaves the run")
+	_back_repeat(game, true)
+	_check(game.state == game.State.PAUSED and game.run == run, "also when its key comes a frame after")
+	_back(game, true, true)
+	_check(game.state == game.State.READY, "Back pressed again at once leaves the run")
+	game._press()
+	_back(game, false)
+	_check(game.state == game.State.PAUSED, "a Back with no key (Android 16's gesture) pauses")
+	_back(game, false)
+	_check(game.state == game.State.READY, "and again leaves")
 	await _drop(game)
 
 

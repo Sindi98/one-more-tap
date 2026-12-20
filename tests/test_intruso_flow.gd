@@ -7,7 +7,7 @@ extends SceneTree
 ## Exit code 0 = all passed.
 
 const SAVE := "user://save.cfg"
-const SAVE_FILES := ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp", "user://save.broken.cfg"]
+const SAVE_FILES := ["user://save.cfg", "user://save.cfg.bak", "user://save.cfg.tmp", "user://save.cfg.bak.tmp", "user://save.broken.cfg"]
 const DT := 1.0 / 60.0
 const MAX_FRAMES := 60 * 400
 

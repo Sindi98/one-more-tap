@@ -42,9 +42,10 @@ const RESULT_LOCK := 1.0  ## INTRUSO: RETRY waits this long; a tap on the screen
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
 const REFUND_TIME := 5.0  ## a run lost this soon gives its life back: a fumble is free
-## A Back this soon after the last is the same press held down: Android sends
-## it again when Back is held a little long.
-const BACK_REPEAT := 0.5
+## Frames to wait, after Android asks to go back, for the Back key that came
+## with it: only the key says whether it is the repeat Android sends for a
+## Back held down (it may come a frame after the request).
+const BACK_KEY_WAIT := 2
 const SAVE_PATH := "user://save.cfg"
 
 var mode := "zigzag"
@@ -75,7 +76,10 @@ var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a ra
 var _run_counts := true
 var _run_time := 0.0  ## seconds played in this run, pauses left out
 var _life_spent := false  ## this run used a life (not a free run with no video to watch)
-var _last_back_ms := -100000  ## when Android's Back was last heard (msec)
+var _frame := 0  ## frames played, for matching Back's key with its request
+var _back_asked := -1  ## the frame Android asked to go back; -1 when nothing waits
+var _back_key_frame := -100  ## the frame of the last Back key pressed
+var _back_key_echo := false  ## that key was a repeat: Back held down
 var _resume_revive := false  ## paused from REVIVE: a tap goes back to "tap when ready"
 
 @onready var camera: Camera2D = $Camera2D
@@ -138,6 +142,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 30.0)  # a hitch must never teleport the ball off the track
+	_frame += 1
+	if _back_asked >= 0 and _frame - _back_asked >= BACK_KEY_WAIT:
+		var asked := _back_asked
+		_back_asked = -1
+		# A Back held down repeats: one press, not "pause" and then "leave".
+		var repeat := _back_key_echo and absi(_back_key_frame - asked) <= 1
+		if not repeat:
+			_back(true)
 	_state_time += delta
 	if state == State.HOCKEY:
 		_process_hockey(delta)
@@ -205,6 +217,13 @@ func _process(delta: float) -> void:
 	fx.tick(delta)
 
 
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and (key.keycode == KEY_BACK or key.physical_keycode == KEY_BACK):
+		_back_key_frame = _frame
+		_back_key_echo = key.echo
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel", false, true):
 		get_viewport().set_input_as_handled()
@@ -226,12 +245,9 @@ func _notification(what: int) -> void:
 			_set_state(State.PAUSED)
 			hud.show_pause()
 	# Android Back (button or edge swipe): one step back, never out of a run.
+	# Decided in _process, once the Back key that came with it is in too.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		var now := Time.get_ticks_msec()
-		var held := now - _last_back_ms < BACK_REPEAT * 1000.0
-		_last_back_ms = now  # a press held down keeps repeating: each repeat counts as held
-		if not held:
-			_back(true)
+		_back_asked = _frame
 	# Back after midnight, with the game left open: that is another day too.
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
 		_visit_today()

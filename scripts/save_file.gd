@@ -4,7 +4,8 @@ extends RefCounted
 ## phone, never loses it. A save goes to a temporary file first, and is read
 ## back: only when it is whole does it take the place of the old one, in one
 ## step (a rename over it), so there is never a moment without a save. The
-## save before it stays as a copy (.bak), but only if it was a good one. The
+## save before it stays as a copy (.bak), but only if it was a good one and the
+## copy came out whole. The
 ## save's version is written last, so a file cut short has none. Reading takes
 ## the save, else a finished temporary file, else the copy. A save that cannot
 ## be used is kept aside (save.broken.cfg), never written over, so what it held
@@ -35,11 +36,25 @@ static func _install(tmp: String, path: String) -> Error:
 	if not _usable(tmp, true):
 		_remove(tmp)
 		return ERR_FILE_CANT_WRITE
-	if _usable(path, false):
-		# A copy, not a rename: the save stays in place until the new one
-		# replaces it. A broken save is never made the copy (it is kept aside).
-		DirAccess.copy_absolute(_abs(path), _abs(path + ".bak"))
+	var bak := path + ".bak"
+	# Only a whole save becomes the copy: a broken one is kept aside, and one
+	# cut between lines still parses. A save from before versions does too,
+	# while there is no copy yet.
+	if _usable(path, true) or (_usable(path, false) and not _usable(bak, true)):
+		_copy_over(path, bak)
 	return DirAccess.rename_absolute(_abs(tmp), _abs(path))  # replaces it in one step
+
+
+## A copy, not a rename: the save stays in place until the new one replaces
+## it. Made beside the old copy, which it replaces only once it is whole: with
+## no room for it, the old copy stays as it was.
+static func _copy_over(from: String, to: String) -> void:
+	var part := to + ".tmp"
+	var bytes := FileAccess.get_file_as_bytes(from)
+	if DirAccess.copy_absolute(_abs(from), _abs(part)) == OK and FileAccess.get_file_as_bytes(part) == bytes:
+		DirAccess.rename_absolute(_abs(part), _abs(to))
+	else:
+		_remove(part)
 
 
 ## The save at path, or its temporary file or its copy when the save is cut or
