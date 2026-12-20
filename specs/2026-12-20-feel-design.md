@@ -1,6 +1,6 @@
 # Game feel: group 2 of the improvements
 
-Status: **proposed** on 20 December 2026, waiting for the owner's approval. Where the owner made a choice it says *(owner)*; where the builder of this document made it, *(proposal)*, with the reason. Everything else is left to whoever builds it (section 11).
+Status: **approved** by the owner on 20 December 2026. Where the owner made a choice it says *(owner)*; where the builder of this document made it, *(proposal)*, with the reason. Everything else is left to whoever builds it (section 11).
 
 ## 1. What it is and why
 
