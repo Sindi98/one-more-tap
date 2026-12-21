@@ -346,7 +346,7 @@ func _test_mistakes_button() -> void:
 	var hud = game.hud
 	var test := game.run as Intruso
 	_check(test.mistakes() == expected, "the mistakes are the trains let go by and the false alarm (got %s, wanted %s)" % [test.mistakes(), expected])
-	_check(hud._mistakes.visible and hud._mistakes.text == tr("MISTAKES") % expected.size(), "MISTAKES %d beside RETRY (%s)" % [expected.size(), hud._mistakes.text])
+	_check(hud._mistakes.visible and hud._mistakes.text == tr("MISTAKES_N") % expected.size(), "MISTAKES %d beside RETRY (%s)" % [expected.size(), hud._mistakes.text])
 	_check(hud._retry.custom_minimum_size.x == Hud.BUTTON_PAIR_W, "RETRY takes half the row")
 	game._state_time = 1.1
 	game._on_retry_pressed()
@@ -363,6 +363,12 @@ func _test_review_pages() -> void:
 	var panel = hud.review_panel
 	game._on_mistakes_pressed()
 	_check(panel.visible and not hud._over.visible and game.state == game.State.OVER, "MISTAKES opens the page over the result")
+	# A label translates its text once more on screen: the title must not be a key.
+	_check(panel._title.atr(panel._title.text) == tr("REVIEW_TITLE"), "the title reads %s on screen (got %s)" % [tr("REVIEW_TITLE"), panel._title.atr(panel._title.text)])
+	var display: Font = UiKit.load_font(UiKit.DISPLAY_FONT)
+	for arrow in [panel._prev, panel._next]:
+		_check(display.has_char(arrow.text.unicode_at(0)), "the arrow %s is drawn by the font" % arrow.text)
+		_check(arrow.get_theme_color("font_disabled_color").a <= 0.35, "a dead arrow is dimmed (alpha %.2f)" % arrow.get_theme_color("font_disabled_color").a)
 	for page in expected.size():
 		var i: int = expected[page]
 		var word: String = "RESULT_NO_INTRUDER" if i == _empty else Intruso.RESULT_WORDS["missed"]
@@ -401,7 +407,7 @@ func _test_review_back_and_retry() -> void:
 	_check(game.state == game.State.PLAYING and game.run != test, "RETRY at once starts a new test")
 	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
 	var count := (game.run as Intruso).mistakes().size()
-	_check(count == 20 and hud._mistakes.text == tr("MISTAKES") % count, "that test's MISTAKES are its own (%s)" % hud._mistakes.text)
+	_check(count == 20 and hud._mistakes.text == tr("MISTAKES_N") % count, "that test's MISTAKES are its own (%s)" % hud._mistakes.text)
 	game._state_time = 1.1
 	game._on_mistakes_pressed()
 	_check(panel._page_label.text == "1 / %d" % count, "and the page shows them")
@@ -457,9 +463,10 @@ func _test_review_texts_fit() -> void:
 	var display: Font = UiKit.load_font(UiKit.DISPLAY_FONT)
 	for locale in ["en", "it", "es", "pt", "de", "fr"]:
 		TranslationServer.set_locale(locale)
-		for key in ["MISTAKES", "REVIEW_TITLE", "REVIEW_TRAIN"]:
+		for key in ["MISTAKES_N", "REVIEW_TITLE", "REVIEW_TRAIN"]:
 			_check(tr(key) != key, "%s: %s exists" % [locale, key])
-		hud._mistakes.text = tr("MISTAKES") % 24
+		_check(tr(tr("REVIEW_TITLE")) == tr("REVIEW_TITLE"), "%s: the title is no key of its own (%s)" % [locale, tr(tr("REVIEW_TITLE"))])
+		hud._mistakes.text = tr("MISTAKES_N") % 24
 		hud._retry.text = tr("RETRY")
 		var row: float = hud._mistakes.get_combined_minimum_size().x + 20.0 + hud._retry.get_combined_minimum_size().x
 		_check(row <= 680.0, "%s: MISTAKES 24 and RETRY fit one row (%.0f of 680)" % [locale, row])

@@ -445,7 +445,7 @@ func show_result(
 	_unlocked.visible = false
 	_unlocked_colour(false)
 	_share.visible = can_share
-	_mistakes.text = tr("MISTAKES") % mistakes
+	_mistakes.text = tr("MISTAKES_N") % mistakes
 	_mistakes.visible = mistakes > 0
 	set_continue_offer("", 0)
 	_tap_hint.visible = false

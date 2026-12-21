@@ -2,11 +2,13 @@ class_name ReviewPanel
 extends Control
 ## The review of a normal INTRUSO test's mistakes, opened from MISTAKES on its
 ## result: one wrong answer at a time, its train at rest with the test's marks
-## (see ReviewStrip) and the word the test said, ‹ › to step through them in
+## (see ReviewStrip) and the word the test said, ← → to step through them in
 ## test order, BACK to the result. Never in the daily challenge: its trains are
 ## the same for everyone all day (Main decides).
 
 signal closed
+
+const ARROW_FONT := 48  ## Bungee's ‹ › are small marks; its arrows read at a glance
 
 var box: VBoxContainer  ## the panel's content, placed by Hud under the safe area
 var bottom: HBoxContainer  ## BACK, placed by Hud
@@ -42,12 +44,12 @@ func _init() -> void:
 
 	var arrows := UiKit.center_row(24)
 	box.add_child(arrows)
-	_prev = _arrow("‹", -1)
+	_prev = _arrow("←", -1)
 	arrows.add_child(_prev)
 	_page_label = UiKit.label("", _body_bold, 30, UiKit.MUTED)
 	_page_label.custom_minimum_size.x = 120.0
 	arrows.add_child(_page_label)
-	_next = _arrow("›", 1)
+	_next = _arrow("→", 1)
 	arrows.add_child(_next)
 
 	bottom = UiKit.bottom_row(self)
@@ -70,7 +72,7 @@ func open(trains: Array, picks: PackedInt32Array) -> void:
 	_show()
 
 
-## ‹ (-1) or › (+1): the mistake before or after, never past the first or last.
+## ← (-1) or → (+1): the mistake before or after, never past the first or last.
 func step(by: int) -> void:
 	page = clampi(page + by, 0, maxi(0, _picks.size() - 1))
 	_show()
@@ -85,8 +87,8 @@ func set_neon(color: Color) -> void:
 	_neon = color
 	_title.label_settings.font_color = _neon
 	_title.label_settings.shadow_color = Color(_neon, 0.32)
-	UiKit.style_button(_prev, _display, 40, _neon)
-	UiKit.style_button(_next, _display, 40, _neon)
+	_style_arrow(_prev)
+	_style_arrow(_next)
 	if visible and not _picks.is_empty():
 		_show()
 
@@ -111,5 +113,11 @@ func _arrow(text: String, by: int) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	b.pressed.connect(func() -> void: step(by))
-	UiKit.style_button(b, _display, 40, _neon)
+	_style_arrow(b)
 	return b
+
+
+## Outlined like every button; at the first or last mistake its arrow fades.
+func _style_arrow(b: Button) -> void:
+	UiKit.style_button(b, _display, ARROW_FONT, _neon)
+	b.add_theme_color_override("font_disabled_color", Color(_neon, 0.25))

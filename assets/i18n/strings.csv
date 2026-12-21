@@ -256,6 +256,6 @@ STREAK_MILESTONE,%d DAYS IN A ROW!,%d GIORNI DI FILA!,¡%d DÍAS SEGUIDOS!,%d DI
 STREAK_SHARE,%d days in a row.,%d giorni di fila.,%d días seguidos.,%d dias seguidos.,%d Tage in Folge.,%d jours d'affilée.
 TO_GO,%d TO GO,ANCORA %d,FALTAN %d,FALTAM %d,NOCH %d,ENCORE %d
 LOOK_GOAL,%s AT %d: %d TO GO,%s A %d: ANCORA %d,%s A %d: FALTAN %d,%s EM %d: FALTAM %d,%s BEI %d: NOCH %d,%s À %d : ENCORE %d
-MISTAKES,MISTAKES %d,ERRORI %d,ERRORES %d,ERROS %d,FEHLER %d,ERREURS %d
+MISTAKES_N,MISTAKES %d,ERRORI %d,ERRORES %d,ERROS %d,FEHLER %d,ERREURS %d
 REVIEW_TITLE,MISTAKES,ERRORI,ERRORES,ERROS,FEHLER,ERREURS
 REVIEW_TRAIN,TRAIN %d OF %d · %s,TRENO %d DI %d · %s,TREN %d DE %d · %s,TREM %d DE %d · %s,ZUG %d VON %d · %s,TRAIN %d SUR %d · %s
