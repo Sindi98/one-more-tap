@@ -10,6 +10,7 @@ extends Node
 
 signal closed  ## back to the start screen
 signal changed  ## the player's name changed: save it
+signal phase_changed  ## browsing, a room, a match or its result
 
 enum Phase { BROWSE, ROOM, PLAY, RESULT }
 
@@ -30,7 +31,10 @@ const LEFT_REASONS := {
 
 var vibrate_on := true  ## the player's VIBRATION setting, kept in step by the game
 var player_name := ""  ## saved by Main
-var phase := Phase.BROWSE
+var phase := Phase.BROWSE:  ## the game caps still phases' frame rate (see Game._frame_cap)
+	set(value):
+		phase = value
+		phase_changed.emit()
 
 var _net: Net
 var _view: HockeyView

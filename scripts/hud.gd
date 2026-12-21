@@ -36,6 +36,7 @@ const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
 const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
 const COUNT_TIME := 0.25  ## seconds for the final score to count up
+const SPARKS_TIME := 0.7  ## the longest life of NEW RECORD's sparks (Fx.burst): the pop is not over before
 const DAILY_DOT := 14  ## the dot on DAILY, in units
 const START_LINE_W := 720.0  ## the start screen's record line may be this wide at most
 const DAILY_LINE_UP := 86.0  ## the daily game over's line sits this far above MODES/SHARE's bottom
@@ -87,6 +88,10 @@ var _body_bold: Font
 var _neon := Color.from_hsv(188.0 / 360.0, 0.78, 1.0)
 var _last_hue := -1000.0
 var _neon_labels: Array[Label] = []  ## labels whose colour follows the theme
+var _pop_tween: Tween  ## NEW RECORD's pop, held through its sparks (see settled)
+var _notice_on := false  ## the start screen shows a notice (in the theme colour), not the rules
+var _daily_highlight := false  ## the daily line shows a milestone, in the theme colour
+var _stale := {}  ## panel -> true: the theme colour moved while it was hidden (see _recolour)
 var _mode := "zigzag"
 var _digits := 0  ## scores are padded with zeros to this many digits
 var _banner_h := 0.0  ## height of the ad banner along the bottom edge, 0 if none
@@ -382,6 +387,22 @@ func record_pop(big: bool) -> void:
 		t.tween_property(_record, "scale", Vector2.ONE, 0.1)
 	else:
 		t.tween_property(_record, "scale", Vector2.ONE, 0.2).from(Vector2(0.6, 0.6)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_interval(SPARKS_TIME)  # the sparks behind it fly a moment longer
+	_pop_tween = t
+
+
+## The game over is still: the score has counted up and NEW RECORD, if any,
+## has popped (the game draws it at the display's rate until then).
+func settled() -> bool:
+	return count_done() and (_pop_tween == null or not _pop_tween.is_running())
+
+
+## Calls `then` once NEW RECORD has popped (at once if it is not popping).
+func after_pop(then: Callable) -> void:
+	if _pop_tween == null or not _pop_tween.is_running():
+		then.call()
+	else:
+		_pop_tween.finished.connect(then, CONNECT_ONE_SHOT)
 
 
 ## The centre of the record line on screen (the game bursts sparks behind it).
@@ -480,6 +501,7 @@ func set_mode(mode: String, daily := 0) -> void:
 		_notice_tween.kill()  # the rules come back at once
 	_start_rules.text = _rules_text()
 	_start_rules.label_settings.font_color = MUTED
+	_notice_on = false
 	_start_rules.modulate.a = 1.0
 	# A shorter notice in its place must not move the screen.
 	_start_rules.custom_minimum_size.y = 0.0
@@ -569,6 +591,7 @@ func _show_notice(text: String) -> void:
 		_notice_tween.kill()
 	_start_rules.text = text
 	_start_rules.label_settings.font_color = _neon
+	_notice_on = true
 	_start_rules.modulate.a = 1.0
 	_notice_tween = create_tween()
 	_notice_tween.tween_interval(3.5)
@@ -577,6 +600,7 @@ func _show_notice(text: String) -> void:
 		func() -> void:
 			_start_rules.text = _rules_text()
 			_start_rules.label_settings.font_color = MUTED
+			_notice_on = false
 	)
 	_notice_tween.tween_property(_start_rules, "modulate:a", 1.0, 0.4)
 
@@ -625,26 +649,56 @@ func set_hue(hue: float) -> void:
 		l.label_settings.font_color = _neon
 		l.label_settings.shadow_color = Color(_neon, 0.32)
 	_score.label_settings.shadow_color = Color(_neon, 0.4)
+	# In the theme colour only in some states: NEW RECORD, the start screen's
+	# notice, a milestone on the daily line. Grey otherwise, and left grey.
+	if _new_record:
+		_record.label_settings.font_color = _neon
+	if _notice_on:
+		_start_rules.label_settings.font_color = _neon
+	if _daily_highlight:
+		_daily_line.label_settings.font_color = _neon
 	if _result_mode:
 		_reason.label_settings.font_color = _neon
 		_reason.label_settings.shadow_color = Color(_neon, 0.3)
 		_iq_bar.color = _neon
 		_iq_bar.queue_redraw()
-	UiKit.style_button(_retry, _display, 40, _neon)
-	UiKit.style_button(_continue, _display, 40, _neon)
-	UiKit.style_button(_mistakes, _display, 40, _neon)
-	UiKit.style_button(_refill, _display, 40, _neon)
-	UiKit.style_button(_resume_button, _display, 40, _neon)
-	UiKit.style_button(_styles, _display, 28, _neon)
-	UiKit.style_button(_hockey, _display, 28, _neon)
-	_style_daily()
-	_style_mode_buttons()
 	for v in _lives_views:
 		v.color = _neon
 		v.queue_redraw()
-	shop_panel.set_neon(_neon)
-	review_panel.set_neon(_neon)
-	lobby_panel.set_neon(_neon)
+	# Buttons only on the screen in view: the others take the colour when
+	# they open (_set_panel). In a run no screen is in view.
+	for p in _hue_panels():
+		_stale[p] = true
+		if p.visible:
+			_recolour(p)
+
+
+## The screens with buttons in the theme colour.
+func _hue_panels() -> Array[Control]:
+	return [_start, _over, _pause, _no_lives, shop_panel, review_panel, lobby_panel]
+
+
+## The theme-coloured buttons of `panel` take the current colour.
+func _recolour(panel: Control) -> void:
+	_stale.erase(panel)
+	if panel == _start:
+		UiKit.style_button(_styles, _display, 28, _neon)
+		UiKit.style_button(_hockey, _display, 28, _neon)
+		_style_daily()
+		_style_mode_buttons()
+	elif panel == _over:
+		for b in [_retry, _continue, _mistakes]:
+			UiKit.style_button(b, _display, 40, _neon)
+	elif panel == _pause:
+		UiKit.style_button(_resume_button, _display, 40, _neon)
+	elif panel == _no_lives:
+		UiKit.style_button(_refill, _display, 40, _neon)
+	elif panel == shop_panel:
+		shop_panel.set_neon(_neon)
+	elif panel == review_panel:
+		review_panel.set_neon(_neon)
+	elif panel == lobby_panel:
+		lobby_panel.set_neon(_neon)
 
 
 # --- building --------------------------------------------------------------
@@ -1073,6 +1127,8 @@ func _safe_insets() -> Vector4:
 func _set_panel(panel: Control) -> void:
 	for p in [_start, _over, _pause, _revive, _no_lives, _count, shop_panel, review_panel, lobby_panel]:
 		p.visible = p == panel
+	if panel != null and _stale.has(panel):
+		_recolour(panel)  # the theme colour moved while it was hidden
 	_pause_button.visible = false  # show_playing and show_revive show it
 	# Not on the pause screen: PRIVACY's corner is where the pause button was,
 	# and a second tap there, to resume, would open the privacy page.
@@ -1170,6 +1226,7 @@ func next_challenge_text(seconds_left: int, streak: int, ready: bool) -> String:
 func show_daily_line(text: String, highlight := false) -> void:
 	_daily_line.text = text
 	_daily_line.label_settings.font_color = _neon if highlight else MUTED
+	_daily_highlight = highlight
 	_daily_line.visible = true
 
 

@@ -7,6 +7,8 @@ extends SceneTree
 ## Exit code 0 = all passed.
 
 const G := preload("res://scripts/intruso_grammar.gd")
+const Ref := preload("res://tests/fairness_reference.gd")
+const IntrusoScript := preload("res://scripts/intruso.gd")
 const C := G.Shape.CIRCLE
 const S := G.Shape.SQUARE
 const T := G.Shape.TRIANGLE
@@ -44,6 +46,7 @@ func _init() -> void:
 	_test_same_seed_same_train()
 	_test_positions_spread()
 	_test_card()
+	_test_fast_fairness_agrees()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -203,3 +206,74 @@ func _test_card() -> void:
 		for i in mini(c.wagons.size(), again.wagons.size()):
 			same = same and (c.wagons[i] as G.Wagon).equals(again.wagons[i])
 		_check(same, "card %d: same seed, same card" % s)
+
+
+func _random_wagon(rng: RandomNumberGenerator) -> G.Wagon:
+	return G.Wagon.new(rng.randi_range(0, 5), rng.randi_range(0, 3), rng.randi_range(0, G.MAX_DOTS), rng.randf() < 0.5)
+
+
+## A wagon one attribute away from `w`, in `attr`.
+func _one_off(rng: RandomNumberGenerator, w: G.Wagon, attr: int) -> G.Wagon:
+	var limits := {G.Attr.SHAPE: 5, G.Attr.DIR: 3, G.Attr.DOTS: G.MAX_DOTS, G.Attr.FILL: 1}
+	var v := w.get_attr(attr)
+	var other := v
+	while other == v:
+		other = rng.randi_range(0, limits[attr])
+	return w.with_attr(attr, other)
+
+
+## The faster fairness check answers exactly as the old one (kept in
+## tests/fairness_reference.gd) on random trains, unfair ones included, and on
+## the game's own trains with a wagon changed.
+func _test_fast_fairness_agrees() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261221
+	var trains := []
+	for i in 3000:
+		var t := G.Train.new()
+		var n := rng.randi_range(6, 17)
+		for j in n:
+			t.wagons.append(_random_wagon(rng))
+		t.intruder = rng.randi_range(-1, n - 1)
+		t.period = rng.randi_range(1, G.MAX_PERIOD)
+		t.attr = rng.randi_range(0, 3)
+		t.block = rng.randi_range(0, 3)
+		match rng.randi_range(0, 2):
+			0:
+				t.expected = null
+			1:
+				t.expected = _random_wagon(rng)
+			_:
+				var at := t.intruder if t.intruder >= 0 else 0
+				t.expected = _one_off(rng, t.wagons[at], t.attr)
+		trains.append(t)
+	for s in range(1, 21):
+		for real in IntrusoScript.new(720.0, s).trains:
+			trains.append(real)
+			var t := G.Train.new()
+			t.wagons = real.wagons.duplicate()
+			t.intruder = real.intruder
+			t.expected = real.expected
+			t.family = real.family
+			t.period = real.period
+			t.attr = real.attr
+			t.block = real.block
+			var at := rng.randi_range(0, t.wagons.size() - 1)
+			t.wagons[at] = _one_off(rng, t.wagons[at], rng.randi_range(0, 3))
+			trains.append(t)
+	var fair := 0
+	var unfair := 0
+	var wrong := 0
+	for t in trains:
+		var want: bool = Ref.is_fair(t, AHEAD, AHEAD_MAX)
+		if want:
+			fair += 1
+		else:
+			unfair += 1
+		if G.is_fair(t, AHEAD, AHEAD_MAX) != want or G.is_fair(t, AHEAD) != Ref.is_fair(t, AHEAD):
+			wrong += 1
+		var u := rng.randi_range(0, t.wagons.size() - 1)
+		if G.readings(t.wagons, u) != Ref.readings(t.wagons, u):
+			wrong += 1
+	_check(wrong == 0, "the fairness check and the readings answer as before (%d of %d differ)" % [wrong, trains.size()])
+	_check(fair > 0 and unfair > 0, "both fair and unfair trains were compared (%d fair, %d unfair)" % [fair, unfair])
