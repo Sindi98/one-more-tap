@@ -50,6 +50,14 @@ const IQ_MAX := 145
 ## 35%, 55%, 70% of the time in blocks 1-4): tune it again with real players.
 const IQ_CURVE := [[0.25, 70.0], [0.47, 100.0], [0.80, 120.0], [1.0, 145.0]]
 const RIGHT := ["hit", "pass"]
+## What a wrong answer in INTRUSO is called, briefly, where it happened, and on the review of a test's mistakes.
+const RESULT_WORDS := {
+	"early": "REASON_EARLY",
+	"late": "REASON_LATE",
+	"wrong": "RESULT_WRONG",
+	"false_alarm": "RESULT_NO_INTRUDER",
+	"missed": "RESULT_MISSED",
+}
 ## The kind of each of the 24 trains, the same in every test.
 const BLUEPRINT := [
 	IntrusoGrammar.Family.CONSTANT,
@@ -210,6 +218,17 @@ func can_revive() -> bool:
 
 func revive() -> bool:
 	return false
+
+
+## The trains answered wrong, in test order (the review shows them). A train
+## not judged yet is no mistake.
+func mistakes() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in trains.size():
+		var result: String = trains[i].result
+		if result != "" and not result in RIGHT:
+			out.append(i)
+	return out
 
 
 ## The share of the points taken: right answers, weighted by their block.

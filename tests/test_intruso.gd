@@ -29,6 +29,7 @@ func _init() -> void:
 	_test_iq_curve()
 	_test_bands()
 	_test_one_more_right_never_lowers()
+	_test_mistakes()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -377,3 +378,18 @@ func _raw(right: Array) -> float:
 		if right[i]:
 			points += IntrusoScript.WEIGHTS[_block(i)]
 	return points / 60.0
+
+
+## The review lists the wrong answers of a test, in test order; a train not yet
+## judged is no mistake.
+func _test_mistakes() -> void:
+	var r = IntrusoScript.new(720.0, 7)
+	for t in r.trains:
+		t.result = "hit" if t.intruder >= 0 else "pass"
+	_check(r.mistakes().is_empty(), "all right: no mistakes")
+	r.trains[3].result = "missed"
+	r.trains[10].result = "false_alarm"
+	r.trains[20].result = "late"
+	_check(r.mistakes() == PackedInt32Array([3, 10, 20]), "three mistakes in test order (got %s)" % r.mistakes())
+	r.trains[23].result = ""
+	_check(r.mistakes() == PackedInt32Array([3, 10, 20]), "a train not judged is no mistake (got %s)" % r.mistakes())

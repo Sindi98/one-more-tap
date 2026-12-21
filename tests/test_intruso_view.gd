@@ -6,6 +6,7 @@ extends SceneTree
 ## Exit code 0 = all passed.
 
 const IntrusoScript := preload("res://scripts/intruso.gd")
+const ReviewStripScript := preload("res://scripts/review_strip.gd")
 const ViewScript := preload("res://scripts/intruso_view.gd")
 const FxScript := preload("res://scripts/fx.gd")
 
@@ -22,6 +23,8 @@ func _initialize() -> void:
 	_test_dots_are_readable()
 	await _test_words_fit_beside_the_train()
 	await _test_draws_without_errors()
+	_test_strip_geometry()
+	await _test_strip_marks()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -192,3 +195,81 @@ func _test_draws_without_errors() -> void:
 		frames += 1
 	_check(rules.current >= 2, "two trains went by (%d frames)" % frames)
 	await _free(view)
+
+
+# --- the review: a train at rest ---------------------------------------------
+
+
+## A train of `n` wagons with an odd one, from the tests of a few seeds.
+func _train_of(n: int, with_intruder := true):
+	for seed in range(11, 60):
+		for t in IntrusoScript.new(720.0, seed).trains:
+			if t.wagons.size() == n and (t.intruder >= 0) == with_intruder:
+				return t
+	return null
+
+
+func _box(c: Vector2) -> Rect2:
+	var half := ReviewStripScript.SLOT * 0.36
+	return Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0)
+
+
+func _test_strip_geometry() -> void:
+	var size: Vector2 = ReviewStripScript.SIZE
+	var whole := Rect2(Vector2.ZERO, size)
+	for n in [9, 17]:
+		var t = _train_of(n)
+		_check(t != null, "a %d-wagon train with an odd one exists" % n)
+		if t == null:
+			continue
+		var strip = ReviewStripScript.new()
+		strip.set_train(t, Color.CYAN)
+		_check(strip.custom_minimum_size == size, "%d wagons: the strip keeps one size (%s)" % [n, strip.custom_minimum_size])
+		var boxes := []
+		for i in n:
+			var b := _box(strip.wagon_center(i))
+			_check(whole.encloses(b), "%d wagons: wagon %d inside the strip" % [n, i])
+			for other in boxes:
+				_check(not b.intersects(other), "%d wagons: wagon %d overlaps no other" % [n, i])
+			boxes.append(b)
+		for i in mini(n, ReviewStripScript.PER_ROW):
+			_check(is_equal_approx(strip.wagon_center(i).y, strip.wagon_center(0).y), "%d wagons: the first row is one line" % n)
+		if n > ReviewStripScript.PER_ROW:
+			var first: Vector2 = strip.wagon_center(0)
+			var next: Vector2 = strip.wagon_center(ReviewStripScript.PER_ROW)
+			_check(is_equal_approx(next.x, first.x) and next.y > first.y, "%d wagons: wagon 9 starts the next row" % n)
+		_check(strip.has_ghost(), "%d wagons: the odd one has its dashed wagon" % n)
+		var g: Vector2 = strip.ghost_center()
+		var odd: Vector2 = strip.wagon_center(t.intruder)
+		_check(is_equal_approx(g.x, odd.x) and g.y > odd.y, "%d wagons: the dashed wagon sits under the odd one" % n)
+		_check(whole.encloses(_box(g)), "%d wagons: the dashed wagon inside the strip" % n)
+		for b in boxes:
+			_check(not _box(g).intersects(b), "%d wagons: the dashed wagon covers no wagon" % n)
+		strip.free()
+
+
+func _test_strip_marks() -> void:
+	var t = _train_of(9)
+	var k: int = t.intruder
+	var strip = ReviewStripScript.new()
+	root.add_child(strip)
+	t.result = "late"
+	t.tapped = k + 1 if k + 1 < t.wagons.size() else k - 1
+	strip.set_train(t, Color.CYAN)
+	_check(strip.frame_index() == t.tapped and strip.has_ghost(), "a late tap: the frame on the wagon tapped, the dashed wagon shown")
+	await process_frame
+	t.result = "missed"
+	t.tapped = -1
+	strip.set_train(t, Color.CYAN)
+	_check(strip.frame_index() == k, "it went by: the frame on the odd one")
+	await process_frame
+	var empty = _train_of(9, false)
+	_check(empty != null, "a 9-wagon train with no odd one exists")
+	if empty != null:
+		empty.result = "false_alarm"
+		empty.tapped = 2
+		strip.set_train(empty, Color.CYAN)
+		_check(strip.frame_index() == 2 and not strip.has_ghost(), "a false alarm: the frame on the wagon tapped, no dashed wagon")
+		await process_frame
+	strip.queue_free()
+	await process_frame

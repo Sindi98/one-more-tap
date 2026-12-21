@@ -25,14 +25,6 @@ const MODES := {
 	# colour changes every few trains, never on right or wrong answers.
 	"intruso": {"theme_every": 4, "continue_min": 9999, "music": "neon", "test": true},
 }
-## What a wrong answer in INTRUSO is called, briefly, where it happened.
-const RESULT_WORDS := {
-	"early": "REASON_EARLY",
-	"late": "REASON_LATE",
-	"wrong": "RESULT_WRONG",
-	"false_alarm": "RESULT_NO_INTRUDER",
-	"missed": "RESULT_MISSED",
-}
 const PLAYFIELD_WIDTH := 720.0
 const SHOP_CAMERA_SHIFT := 0.2  ## shop open: the game behind slides down, below the cards
 const DEATH_PAUSE := 0.6  ## seconds of slow fall before the game over panel
@@ -701,7 +693,7 @@ func _on_judged(_index: int, result: String, right: bool) -> void:
 		_vibrate(10)
 	else:
 		fx.burst(at, 6, ModeView.HOT, 0.6)
-		fx.float_text(tr(RESULT_WORDS.get(result, "RESULT_WRONG")), word, ModeView.HOT, room)
+		fx.float_text(tr(Intruso.RESULT_WORDS.get(result, "RESULT_WRONG")), word, ModeView.HOT, room)
 		sfx.wrong()
 		_vibrate(20)
 
