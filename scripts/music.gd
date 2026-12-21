@@ -51,7 +51,9 @@ var _active := _a
 var _playlist := ""
 var _index := 0  ## the active track in its list
 var _next := {}  ## playlist -> index of its next track; each starts at a random one
-var _resume := {}  ## playlist -> [index, seconds]: where a list was when it was left
+var _resume := {}  ## playlist -> [index, seconds, stream]: where a list was when it was left
+var _requested := {}  ## path -> true: asked for in the background, not taken yet
+var sync_loads := 0  ## tracks loaded on the frame they were needed (tests read it)
 var _last_from := 0.0  ## where the last track started, in seconds
 var _tailing := false  ## the next track is already fading in
 var _mood := Mood.MENU
@@ -71,6 +73,9 @@ func _ready() -> void:
 		add_child(p)
 	for list in PLAYLISTS:
 		_next[list] = randi() % PLAYLISTS[list].size()
+		# Each list's first track loads in the background: a mode tap that
+		# switches lists finds it ready.
+		_request(FOLDER + PLAYLISTS[list][_next[list]] + ".ogg")
 	get_tree().auto_accept_quit = false  # closing the window goes through _quit()
 
 
@@ -102,12 +107,13 @@ func set_playlist(list: String) -> void:
 	if list == _playlist:
 		return
 	if not _playlist.is_empty() and _active.stream != null:
-		_resume[_playlist] = [_index, _active.get_playback_position()]
+		# The stream is kept: coming back only seeks, it loads nothing.
+		_resume[_playlist] = [_index, _active.get_playback_position(), _active.stream]
 	_playlist = list
 	if _resume.has(list):
 		var at: Array = _resume[list]
 		_resume.erase(list)
-		_start(int(at[0]), float(at[1]), CROSSFADE)
+		_start(int(at[0]), float(at[1]), CROSSFADE, at[2] if at.size() > 2 else null)
 	else:
 		_start(_take_next(), 0.0, CROSSFADE)
 
@@ -126,15 +132,16 @@ func _take_next() -> int:
 
 
 ## Track `i` of the current list on the other player, from `from` seconds,
-## fading in over `fade` while the one playing fades out.
-func _start(i: int, from: float, fade: float) -> void:
+## fading in over `fade` while the one playing fades out. stream: the track
+## already in memory (a list taken up again), or null to load it.
+func _start(i: int, from: float, fade: float, stream: AudioStream = null) -> void:
 	var tracks: Array = PLAYLISTS[_playlist]
 	_index = i
 	_last_from = from
 	var old := _active
 	_active = _b if _active == _a else _a
 	_active.stop()
-	_active.stream = _load(FOLDER + tracks[i] + ".ogg")
+	_active.stream = stream if stream != null else _load(FOLDER + tracks[i] + ".ogg")
 	_active.volume_db = SILENT_DB if fade > 0.0 else _target_db()
 	if _on():
 		_active.play(from)
@@ -148,15 +155,37 @@ func _start(i: int, from: float, fade: float) -> void:
 		_out.tween_callback(old.stop)
 	_apply(fade)
 	# The next track loads in the background, not on the frame it is needed.
-	var after: String = FOLDER + tracks[_next[_playlist]] + ".ogg"
-	ResourceLoader.load_threaded_request(after)
+	_request(FOLDER + tracks[_next[_playlist]] + ".ogg")
 
 
-## A track loaded in the background if it is ready; else loaded now.
+## Asks for a track in the background, once: not again while it is on its way,
+## nor when it is already in memory. A request asked twice and taken once
+## would hold the track for good.
+func _request(path: String) -> void:
+	if _requested.has(path) or ResourceLoader.has_cached(path):
+		return
+	if ResourceLoader.load_threaded_request(path) == OK:
+		_requested[path] = true
+
+
+## A track loaded in the background if it is ready, one in memory as it is;
+## else loaded now, on this frame (the web export has no threads).
 func _load(path: String) -> AudioStream:
-	if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+	if _requested.has(path):
+		_requested.erase(path)
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_LOADED:
+			sync_loads += 1  # still on its way: this frame waits for it
 		return ResourceLoader.load_threaded_get(path) as AudioStream
+	if not ResourceLoader.has_cached(path):
+		sync_loads += 1
 	return load(path) as AudioStream
+
+
+## Leaving: the requests not taken are collected, so none holds a track.
+func _exit_tree() -> void:
+	for path in _requested:
+		ResourceLoader.load_threaded_get(path)
+	_requested.clear()
 
 
 ## A track ended without the fade (shorter than TAIL, or the fade was missed).

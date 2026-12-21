@@ -18,6 +18,15 @@ func _initialize() -> void:
 	await _test_moods_pause_both(music)
 	music.queue_free()
 	await process_frame
+	# Each with its own Music, the shared one gone: background loads of the
+	# same file are shared between nodes.
+	await _test_no_load_on_a_mode_tap()
+	await _test_quick_switches()
+	await _test_requests_collected_at_exit()
+	# The audio server lets go of stopped players a moment later: quitting at
+	# once would report their tracks as still in use (the game waits too, in
+	# Music._quit).
+	await create_timer(0.3).timeout
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -96,3 +105,80 @@ func _test_moods_pause_both(music: Music) -> void:
 	music.muted = true
 	_check(_playing(music) == 0, "muted: none")
 	music.muted = false
+
+
+func _fresh_music() -> Music:
+	var m := Music.new()
+	root.add_child(m)
+	await process_frame
+	return m
+
+
+## Up to `frames` frames, until nothing Music asked for is still loading.
+func _settle(m: Music, frames := 300) -> void:
+	for i in frames:
+		var loading := false
+		for path in m._requested:
+			if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				loading = true
+		if not loading:
+			return
+		await process_frame
+
+
+## A mode tap after the first seconds loads nothing on its frame: the first
+## track of each list is ready, and a list left keeps its track.
+func _test_no_load_on_a_mode_tap() -> void:
+	var m := await _fresh_music()
+	m.set_playlist("neon")
+	await _settle(m)
+	var loads: int = m.sync_loads
+	m.set_playlist("retro")
+	_check(m.sync_loads == loads, "a first visit to DINO's music loads nothing on the tap (%d loads)" % (m.sync_loads - loads))
+	await _settle(m)
+	m.set_playlist("neon")
+	_check(m.sync_loads == loads, "and coming back to a list neither (%d loads)" % (m.sync_loads - loads))
+	m.queue_free()
+	await process_frame
+
+
+## DINO, ZIGZAG, DINO... quickly, with loads still on their way: no path asked
+## for twice, and DINO goes on where it was.
+func _test_quick_switches() -> void:
+	var m := await _fresh_music()
+	var tracks := 0
+	for list in Music.PLAYLISTS:
+		tracks += Music.PLAYLISTS[list].size()
+	m.set_playlist("retro")
+	var most := 0
+	for i in 10:
+		m.set_playlist("neon")
+		m.set_playlist("retro")
+		most = maxi(most, m._requested.size())
+	_check(most <= tracks, "never more requests than tracks (%d)" % most)
+	m.set_playlist("neon")
+	var back: int = m._resume["retro"][0]
+	m.set_playlist("retro")
+	await _settle(m)
+	_check(m._index == back and m._active.stream.resource_path == Music.FOLDER + Music.PLAYLISTS["retro"][back] + ".ogg", "DINO goes on with the track it left")
+	m.queue_free()
+	await process_frame
+
+
+## Nothing Music asked for in the background is left holding a track when it
+## goes: a request asked twice and taken once would.
+func _test_requests_collected_at_exit() -> void:
+	var m := await _fresh_music()
+	m.set_playlist("neon")
+	m.set_playlist("retro")
+	m.set_playlist("neon")
+	await _settle(m)
+	var paths := []
+	for list in Music.PLAYLISTS:
+		for t in Music.PLAYLISTS[list]:
+			paths.append(Music.FOLDER + t + ".ogg")
+	m.queue_free()
+	await process_frame
+	for path in paths:
+		var status := ResourceLoader.load_threaded_get_status(path)
+		_check(status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE, "%s: no request left (%d)" % [path.get_file(), status])
