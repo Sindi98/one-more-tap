@@ -189,22 +189,97 @@ static func is_fair(train: Train, ahead: int, ahead_max := -1) -> bool:
 			if not seen:
 				return false
 	# What the player has seen while each wagon is in the ring points at the
-	# intruder and at nothing else.
+	# intruder and at nothing else. The same views come up for several wagons:
+	# each is read once (see _exceptions), on the wagons packed into ints.
+	var codes := _codes(train.wagons)
+	var seen_upto := {}  ## upto -> the exception of each reading of wagons[0..upto]
 	var last := mini(n - 1, k + 1) if k >= 0 else n - 1
 	for j in last + 1:
 		for a in range(ahead, maxi(ahead, ahead_max) + 1):
-			var found := readings(train.wagons, mini(n - 1, j + a))
+			var upto := mini(n - 1, j + a)
+			if not seen_upto.has(upto):
+				seen_upto[upto] = _exceptions(codes, upto)
+			var found: PackedInt32Array = seen_upto[upto]
 			if j == k:
 				if found.is_empty():
 					return false
 				for x in found:
-					if x["exception"] != k:
+					if x != k:
 						return false
-			else:
-				for x in found:
-					if x["exception"] == j:
-						return false
+			elif j in found:
+				return false
 	return true
+
+
+## Each wagon as one int, so comparing two is one comparison.
+static func _codes(wagons: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(wagons.size())
+	for i in wagons.size():
+		var w: Wagon = wagons[i]
+		out[i] = w.shape | (w.dir << 3) | (w.dots << 5) | ((1 if w.filled else 0) << 8)
+	return out
+
+
+## readings(), on packed wagons and keeping only each reading's exception
+## (-1: none): the same readings, in the same order.
+static func _exceptions(codes: PackedInt32Array, upto: int) -> PackedInt32Array:
+	var n := mini(upto + 1, codes.size())
+	var out := PackedInt32Array()
+	for p in range(1, MAX_PERIOD + 1):
+		var odd := -1
+		var ok := true
+		for r in p:
+			var o := _odd_code(codes, r, p, n)
+			if o == -2 or (o >= 0 and odd >= 0):
+				ok = false
+				break
+			if o >= 0:
+				odd = o
+		if ok:
+			out.append(odd)
+	return out
+
+
+## _odd_one() on the wagons r, r + p, r + 2p ... below n: -1 if all are the
+## same (at least two), the index of the only different one (with at least two
+## others the same), or -2.
+static func _odd_code(codes: PackedInt32Array, r: int, p: int, n: int) -> int:
+	var size := 0
+	var a := 0  ## the first value, how many times, where
+	var count_a := 0
+	var b := 0  ## the other value, how many times, where (first seen)
+	var count_b := 0
+	var at_b := -1
+	var i := r
+	while i < n:
+		var c := codes[i]
+		if size == 0:
+			a = c
+			count_a = 1
+		elif c == a:
+			count_a += 1
+		elif count_b == 0:
+			b = c
+			count_b = 1
+			at_b = i
+		elif c == b:
+			count_b += 1
+		else:
+			return -2  # a third value
+		size += 1
+		i += p
+	if size < 2:
+		return -2
+	if count_b == 0:
+		return -1
+	if size < 3:
+		return -2
+	if count_b == 1:
+		return at_b
+	if count_a == 1:
+		return r
+	return -2
 
 
 # --- the generator -----------------------------------------------------------

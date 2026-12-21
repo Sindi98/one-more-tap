@@ -30,6 +30,7 @@ func _init() -> void:
 	_test_bands()
 	_test_one_more_right_never_lowers()
 	_test_mistakes()
+	_test_same_trains_as_before()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -393,3 +394,38 @@ func _test_mistakes() -> void:
 	_check(r.mistakes() == PackedInt32Array([3, 10, 20]), "three mistakes in test order (got %s)" % r.mistakes())
 	r.trains[23].result = ""
 	_check(r.mistakes() == PackedInt32Array([3, 10, 20]), "a train not judged is no mistake (got %s)" % r.mistakes())
+
+
+## The exact trains (and the card) of a few seeds, today's daily among them,
+## as the game built them on 2026-12-21: every phone, whatever version it runs,
+## must get the same daily. A change to the generator or the fairness check
+## that moves one of these is a change to the dailies.
+const FINGERPRINTS := {
+	1799806858: "af1b3e2532dddbe803b2c68bd968e2c3",  # Daily.seed_for("intruso", 20808)
+	1: "ff0d2f3027c96dfec588b8650885c67a",
+	7: "7a816f99e9a7efe0256c99098b1ba349",
+	42: "09bb3eec9f5815ad3ac7a8e65109cdb7",
+	1234567: "042a01c10ecdaf43a00c969b8558dab1",
+}
+
+
+static func _code(x) -> String:
+	return "-" if x == null else "%d%d%d%d" % [x.shape, x.dir, x.dots, 1 if x.filled else 0]
+
+
+static func _fingerprint(test) -> String:
+	var lines := PackedStringArray()
+	for t in test.trains + [test.card]:
+		var w := PackedStringArray()
+		for x in t.wagons:
+			w.append(_code(x))
+		lines.append("%d|%d|%d|%d|%d|%s|%s" % [t.intruder, t.family, t.period, t.attr, t.block, _code(t.expected), ",".join(w)])
+	return "\n".join(lines).md5_text()
+
+
+func _test_same_trains_as_before() -> void:
+	_check(Daily.seed_for("intruso", 20808) == 1799806858, "the daily seed of 2026-12-21")
+	for seed in FINGERPRINTS:
+		for width in [720.0, 390.0]:
+			var got := _fingerprint(IntrusoScript.new(width, seed))
+			_check(got == FINGERPRINTS[seed], "seed %d at %d: the same trains as before (%s)" % [seed, width, got])
