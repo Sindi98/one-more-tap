@@ -30,6 +30,7 @@ const SHOP_CAMERA_SHIFT := 0.2  ## shop open: the game behind slides down, below
 const DEATH_PAUSE := 0.6  ## seconds of slow fall before the game over panel
 const TEST_END_PAUSE := 0.8  ## INTRUSO: a beat after the last train, before the IQ
 const RESTART_LOCK := 0.35  ## ignore taps right after game over (no accidental restarts)
+const STILL_FPS := 30  ## frames a second on still screens (see _frame_cap); never lower: delta is clamped at 1/30
 const RESULT_LOCK := 1.0  ## INTRUSO: RETRY waits this long; a tap on the screen never restarts
 const REVIVE_LOCK := 0.5  ## after the video: time for the camera to settle on the ball
 const REVIEW_DELAY := 1.2  ## the player sees the new record before the review dialog
@@ -74,6 +75,7 @@ var _preview := {}  ## kind -> look picked in the shop, shown until it closes
 var _shop_from := State.READY  ## where the shop was opened, to go back there
 var _sharing := false  ## the picture of the run is being drawn
 var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a random track
+var _cap := 0  ## the frame cap last asked for: applied, unless headless (see _apply_frame_cap)
 var _review_closed_at := -1.0  ## _state_time when INTRUSO's review closed: MODES waits a moment after it
 var _run_best := 0  ## the best when the run started (today's in the daily): the next goal counts from it
 ## The run counts for the daily challenge: false for a retry in the modes
@@ -134,6 +136,7 @@ func _ready() -> void:
 	hud.end_pressed.connect(_on_end_pressed)
 	hockey.closed.connect(_on_hockey_closed)
 	hockey.changed.connect(_save)
+	hockey.phase_changed.connect(_apply_frame_cap)
 	hud.shop_panel.closed.connect(_on_shop_closed)
 	hud.mistakes_pressed.connect(_on_mistakes_pressed)
 	hud.review_panel.closed.connect(_on_review_closed)
@@ -530,6 +533,7 @@ func _show_over_panel() -> void:
 		if first:
 			_end_sound(test.iq)
 		_show_daily_line()
+		_apply_frame_cap()
 		return
 	hud.show_over(
 		run.score,
@@ -555,7 +559,9 @@ func _show_over_panel() -> void:
 			func() -> void:
 				if state == State.OVER and run == r:
 					_end_sound(r.score)
+					_apply_frame_cap()  # the score is still now
 		)
+	_apply_frame_cap()  # the display's rate while the score counts up
 
 
 ## The game over's sound, when its panel shows (after an interstitial, if one
@@ -703,6 +709,30 @@ func _set_state(s: State) -> void:
 			music.set_mood(Music.Mood.AD)
 		_:
 			music.set_mood(Music.Mood.MENU)
+	_apply_frame_cap()
+
+
+## Frames a second for what is on screen: 0, the display's rate, while
+## something moves that a player follows (a run, the 3-2-1, an AIR HOCKEY
+## match, the game over's score counting up); STILL_FPS on still screens (the
+## start screen, a game over, INTRUSO's result and review, the shop, pause,
+## the lives wait, an ad, AIR HOCKEY's lobbies). It saves battery and heat.
+func _frame_cap() -> int:
+	match state:
+		State.PLAYING, State.DYING, State.REVIVE, State.COUNTDOWN:
+			return 0
+		State.HOCKEY:
+			return 0 if hockey.phase == HockeyGame.Phase.PLAY else STILL_FPS
+		State.OVER:
+			return 0 if not hud.count_done() else STILL_FPS
+	return STILL_FPS
+
+
+## Headless (the tests) is never capped: the suite runs flat out.
+func _apply_frame_cap() -> void:
+	_cap = _frame_cap()
+	if DisplayServer.get_name() != "headless":
+		Engine.max_fps = _cap
 
 
 func _show_lives() -> void:

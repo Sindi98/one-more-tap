@@ -21,6 +21,8 @@ func _initialize() -> void:
 	_test_picker_recolour()
 	await _test_hidden_screens_wait()
 	await _test_in_a_run_nothing_restyles()
+	await _test_frame_cap_per_state()
+	await _test_headless_is_never_capped()
 	_restore_save()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -164,4 +166,79 @@ func _test_in_a_run_nothing_restyles() -> void:
 	var before := [_border(hud._retry), _border(hud._styles), _fill(picked)]
 	_move_hue(hud)
 	_check([_border(hud._retry), _border(hud._styles), _fill(picked)] == before, "in a run no button is restyled")
+	await _drop(game)
+
+
+# --- frame cap ---------------------------------------------------------------
+
+
+## The cap the game asked for (`_cap`, applied unless headless) matches its
+## rule (`_frame_cap`) and the state: 30 on still screens, the display's rate
+## in play.
+func _cap_is(game, want: int, what: String) -> void:
+	_check(game._frame_cap() == want and game._cap == want, "%s: %d (rule %d, asked %d)" % [what, want, game._frame_cap(), game._cap])
+
+
+func _test_frame_cap_per_state() -> void:
+	var game = await _game()
+	var hud = game.hud
+	if game.mode != "zigzag":
+		game._on_mode_pressed("zigzag")
+	_cap_is(game, 30, "the start screen")
+	game._press()
+	_cap_is(game, 0, "a run")
+	game._pause()
+	_cap_is(game, 30, "pause")
+	game._press()
+	_check(game.state == game.State.COUNTDOWN, "a tap on the pause: the 3-2-1")
+	_cap_is(game, 0, "the 3-2-1")
+	_run(game, func() -> bool: return game.state == game.State.PLAYING)
+	_run(game, func() -> bool: return game.state == game.State.DYING)
+	game.run.score = 40
+	_run(game, func() -> bool: return game.state != game.State.DYING)
+	_check(game.state == game.State.OVER and not hud.count_done(), "a game over, the score counting up")
+	_cap_is(game, 0, "while it counts")
+	for i in 120:
+		if hud.count_done():
+			break
+		await process_frame
+	_cap_is(game, 30, "once it has counted")
+	game._open_shop("extra")
+	_cap_is(game, 30, "the shop")
+	game._on_shop_closed()
+	_check(game.state == game.State.OVER, "back on the game over")
+	_cap_is(game, 30, "back from the shop")
+	game._state_time = 1.0
+	game._on_menu_pressed()
+	game._on_mode_pressed("intruso")
+	game._press()
+	await process_frame
+	for t in game.run.trains:
+		t.result = "hit" if t.intruder >= 0 else "pass"
+	game.run.trains[0].result = "missed"
+	game.run.finished.emit(100)
+	_run(game, func() -> bool: return game.state == game.State.OVER)
+	_cap_is(game, 30, "INTRUSO's result")
+	game._on_mistakes_pressed()
+	_check(hud.review_panel.visible, "the review page")
+	_cap_is(game, 30, "the review page")
+	game._back(true)
+	game._state_time = 1.1
+	game._on_menu_pressed()
+	game._on_hockey_pressed()
+	_cap_is(game, 30, "AIR HOCKEY's lobby")
+	game.hockey.phase = HockeyGame.Phase.PLAY
+	_cap_is(game, 0, "a match")
+	game.hockey.phase = HockeyGame.Phase.RESULT
+	_cap_is(game, 30, "a match's result")
+	game._on_hockey_closed()
+	await _drop(game)
+
+
+func _test_headless_is_never_capped() -> void:
+	var game = await _game()
+	_check(Engine.max_fps == 0, "headless: no cap on the start screen (%d)" % Engine.max_fps)
+	game._press()
+	game._pause()
+	_check(Engine.max_fps == 0, "nor on the pause (%d)" % Engine.max_fps)
 	await _drop(game)
