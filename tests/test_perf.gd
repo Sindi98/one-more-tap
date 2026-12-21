@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_test_picker_recolour()
 	await _test_hidden_screens_wait()
 	await _test_in_a_run_nothing_restyles()
+	await _test_labels_follow_the_colour()
 	await _test_frame_cap_per_state()
 	await _test_headless_is_never_capped()
 	_restore_save()
@@ -49,6 +50,13 @@ func _restore_save() -> void:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		f.store_buffer(_aside[path])
 		f.close()
+
+
+## No save: the next game starts as a first install (no best, no record).
+func _fresh() -> void:
+	for path in SAVE_FILES:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 func _game() -> Node:
@@ -180,6 +188,7 @@ func _cap_is(game, want: int, what: String) -> void:
 
 
 func _test_frame_cap_per_state() -> void:
+	_fresh()
 	var game = await _game()
 	var hud = game.hud
 	if game.mode != "zigzag":
@@ -258,4 +267,43 @@ func _test_headless_is_never_capped() -> void:
 	game._press()
 	game._pause()
 	_check(Engine.max_fps == 0, "nor on the pause (%d)" % Engine.max_fps)
+	await _drop(game)
+
+
+## Labels in the theme colour only in some states follow it while they are:
+## NEW RECORD, the start screen's notice, a milestone on the daily line.
+## Grey ones stay grey.
+func _test_labels_follow_the_colour() -> void:
+	_fresh()
+	var game = await _game()
+	var hud = game.hud
+	if game.mode != "zigzag":
+		game._on_mode_pressed("zigzag")
+	hud._show_notice("NOTICE")
+	_move_hue(hud)
+	_check(hud._start_rules.label_settings.font_color == hud._neon, "the start notice follows the colour")
+	hud._notice_tween.custom_step(10.0)  # the notice ends, the rules come back
+	_move_hue(hud)
+	_check(hud._start_rules.label_settings.font_color == UiKit.MUTED, "the rules stay grey")
+	game._press()
+	_run(game, func() -> bool: return game.state == game.State.DYING)
+	game.run.score = 40
+	_run(game, func() -> bool: return game.state != game.State.DYING)
+	_check(game._new_record, "a first score is a record")
+	_move_hue(hud)
+	_check(hud._record.label_settings.font_color == hud._neon, "NEW RECORD follows the colour (%s, %s)" % [hud._record.label_settings.font_color, hud._neon])
+	hud.show_daily_line("7 DAYS IN A ROW!", true)
+	_move_hue(hud)
+	_check(hud._daily_line.label_settings.font_color == hud._neon, "a milestone on the daily line follows it")
+	hud.show_daily_line("New challenge in 6 h", false)
+	_move_hue(hud)
+	_check(hud._daily_line.label_settings.font_color == UiKit.MUTED, "the plain daily line stays grey")
+	game._state_time = 1.0
+	game._on_retry_pressed()
+	_run(game, func() -> bool: return game.state == game.State.DYING)
+	game.run.score = 3
+	_run(game, func() -> bool: return game.state != game.State.DYING)
+	_check(not game._new_record, "a game over with no record")
+	_move_hue(hud)
+	_check(hud._record.label_settings.font_color == UiKit.MUTED, "its best line stays grey")
 	await _drop(game)

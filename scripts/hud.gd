@@ -89,6 +89,8 @@ var _neon := Color.from_hsv(188.0 / 360.0, 0.78, 1.0)
 var _last_hue := -1000.0
 var _neon_labels: Array[Label] = []  ## labels whose colour follows the theme
 var _pop_tween: Tween  ## NEW RECORD's pop, held through its sparks (see settled)
+var _notice_on := false  ## the start screen shows a notice (in the theme colour), not the rules
+var _daily_highlight := false  ## the daily line shows a milestone, in the theme colour
 var _stale := {}  ## panel -> true: the theme colour moved while it was hidden (see _recolour)
 var _mode := "zigzag"
 var _digits := 0  ## scores are padded with zeros to this many digits
@@ -499,6 +501,7 @@ func set_mode(mode: String, daily := 0) -> void:
 		_notice_tween.kill()  # the rules come back at once
 	_start_rules.text = _rules_text()
 	_start_rules.label_settings.font_color = MUTED
+	_notice_on = false
 	_start_rules.modulate.a = 1.0
 	# A shorter notice in its place must not move the screen.
 	_start_rules.custom_minimum_size.y = 0.0
@@ -588,6 +591,7 @@ func _show_notice(text: String) -> void:
 		_notice_tween.kill()
 	_start_rules.text = text
 	_start_rules.label_settings.font_color = _neon
+	_notice_on = true
 	_start_rules.modulate.a = 1.0
 	_notice_tween = create_tween()
 	_notice_tween.tween_interval(3.5)
@@ -596,6 +600,7 @@ func _show_notice(text: String) -> void:
 		func() -> void:
 			_start_rules.text = _rules_text()
 			_start_rules.label_settings.font_color = MUTED
+			_notice_on = false
 	)
 	_notice_tween.tween_property(_start_rules, "modulate:a", 1.0, 0.4)
 
@@ -644,6 +649,14 @@ func set_hue(hue: float) -> void:
 		l.label_settings.font_color = _neon
 		l.label_settings.shadow_color = Color(_neon, 0.32)
 	_score.label_settings.shadow_color = Color(_neon, 0.4)
+	# In the theme colour only in some states: NEW RECORD, the start screen's
+	# notice, a milestone on the daily line. Grey otherwise, and left grey.
+	if _new_record:
+		_record.label_settings.font_color = _neon
+	if _notice_on:
+		_start_rules.label_settings.font_color = _neon
+	if _daily_highlight:
+		_daily_line.label_settings.font_color = _neon
 	if _result_mode:
 		_reason.label_settings.font_color = _neon
 		_reason.label_settings.shadow_color = Color(_neon, 0.3)
@@ -1213,6 +1226,7 @@ func next_challenge_text(seconds_left: int, streak: int, ready: bool) -> String:
 func show_daily_line(text: String, highlight := false) -> void:
 	_daily_line.text = text
 	_daily_line.label_settings.font_color = _neon if highlight else MUTED
+	_daily_highlight = highlight
 	_daily_line.visible = true
 
 
