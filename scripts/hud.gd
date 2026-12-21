@@ -23,6 +23,7 @@ signal daily_pressed  ## DAILY on the start screen: today's track, or back to ra
 signal pause_pressed  ## the pause button, in a run
 signal resume_pressed  ## RESUME on the pause screen
 signal end_pressed  ## END RUN (END TEST) on the pause screen, pressed twice
+signal mistakes_pressed  ## MISTAKES on a normal INTRUSO result: the review of its wrong answers
 
 const INK := UiKit.INK
 const MUTED := UiKit.MUTED
@@ -74,6 +75,7 @@ const REASONS := {
 }
 
 var shop_panel: ShopPanel  ## Main listens to it and fills it
+var review_panel: ReviewPanel  ## INTRUSO's mistakes, over its result; Main opens and closes it
 ## Set by Main: today's INTRUSO attempt is used, so the start screen says so.
 var daily_streak := 0  ## days in a row of dailies, shown with DAILY on from 2
 var daily_used := false
@@ -127,6 +129,7 @@ var _disclaimer: Label  ## INTRUSO's result only: a game estimate, not a clinica
 var _note: Label  ## INTRUSO in the daily challenge: the attempt that counts, or practice
 var _result_mode := false  ## the panel shows an INTRUSO result, not a game over
 var _continue: Button
+var _mistakes: Button  ## INTRUSO's result: where CONTINUE is on the other game overs
 var _continue_hint: Label
 var _retry: Button
 var _tap_hint: Label
@@ -182,6 +185,8 @@ func _ready() -> void:
 	_build_no_lives()
 	shop_panel = ShopPanel.new()
 	_root.add_child(shop_panel)
+	review_panel = ReviewPanel.new()
+	_root.add_child(review_panel)
 	lobby_panel = LobbyPanel.new()
 	_root.add_child(lobby_panel)
 	_build_mute()
@@ -285,6 +290,19 @@ func show_overlay(panel: Control) -> void:
 	_top.visible = false
 
 
+## INTRUSO's mistakes over its result (see ReviewPanel): trains, the test's 24
+## judged trains; picks, the wrong ones in test order.
+func show_review(trains: Array, picks: PackedInt32Array) -> void:
+	review_panel.open(trains, picks)
+	show_overlay(review_panel)
+
+
+## Back from the review: the result as it was left, nothing drawn again.
+func close_review() -> void:
+	_set_panel(_over)
+	_top.visible = false
+
+
 ## stats: one line about the run, already worded for the mode. unlocked: names
 ## of the looks this record unlocked. offer: what CONTINUE does (see
 ## set_continue_offer). can_share: the device can share a picture (see Social).
@@ -322,6 +340,7 @@ func show_over(
 	_unlocked.visible = not unlocked.is_empty()
 	_unlocked_colour(false)
 	_share.visible = can_share
+	_mistakes.visible = false
 	set_continue_offer(offer, tokens)
 	_set_panel(_over)
 	_top.visible = false
@@ -396,7 +415,13 @@ func _unlocked_colour(goal: bool) -> void:
 ## "practice" a daily retry, which counts for nothing. No continue, and no
 ## "tap anywhere": only RETRY starts another test.
 func show_result(
-	iq: int, best_before: int, new_record: bool, correct: int, note: String, can_share: bool
+	iq: int,
+	best_before: int,
+	new_record: bool,
+	correct: int,
+	note: String,
+	can_share: bool,
+	mistakes := 0
 ) -> void:
 	_set_result_mode(true)
 	hide_daily_line()  # the game shows it again for a daily run
@@ -420,6 +445,8 @@ func show_result(
 	_unlocked.visible = false
 	_unlocked_colour(false)
 	_share.visible = can_share
+	_mistakes.text = tr("MISTAKES_N") % mistakes
+	_mistakes.visible = mistakes > 0
 	set_continue_offer("", 0)
 	_tap_hint.visible = false
 	_set_panel(_over)
@@ -530,7 +557,8 @@ func set_continue_offer(offer: String, tokens: int) -> void:
 			_continue_hint.text = tr("CONTINUE_HINT")
 	_continue.visible = available
 	_continue_hint.visible = available
-	_retry.custom_minimum_size.x = BUTTON_PAIR_W if available else BUTTON_W
+	# MISTAKES takes CONTINUE's place on INTRUSO's result: RETRY keeps half the row.
+	_retry.custom_minimum_size.x = BUTTON_PAIR_W if available or _mistakes.visible else BUTTON_W
 	_tap_hint.text = tr("TAP_TO_RETRY") if available else tr("OR_TAP")
 
 
@@ -604,6 +632,7 @@ func set_hue(hue: float) -> void:
 		_iq_bar.queue_redraw()
 	UiKit.style_button(_retry, _display, 40, _neon)
 	UiKit.style_button(_continue, _display, 40, _neon)
+	UiKit.style_button(_mistakes, _display, 40, _neon)
 	UiKit.style_button(_refill, _display, 40, _neon)
 	UiKit.style_button(_resume_button, _display, 40, _neon)
 	UiKit.style_button(_styles, _display, 28, _neon)
@@ -614,6 +643,7 @@ func set_hue(hue: float) -> void:
 		v.color = _neon
 		v.queue_redraw()
 	shop_panel.set_neon(_neon)
+	review_panel.set_neon(_neon)
 	lobby_panel.set_neon(_neon)
 
 
@@ -752,6 +782,15 @@ func _build_over() -> void:
 	_continue.pressed.connect(func() -> void: continue_pressed.emit())
 	UiKit.style_button(_continue, _display, 40, _neon)
 	row.add_child(_continue)
+
+	_mistakes = Button.new()
+	_mistakes.custom_minimum_size = Vector2(BUTTON_PAIR_W, 104)
+	_mistakes.focus_mode = Control.FOCUS_NONE
+	_mistakes.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE  # it opens a page on top
+	_mistakes.pressed.connect(func() -> void: mistakes_pressed.emit())
+	_mistakes.visible = false
+	UiKit.style_button(_mistakes, _display, 40, _neon)
+	row.add_child(_mistakes)
 
 	_retry = Button.new()
 	_retry.text = tr("RETRY")
@@ -936,6 +975,7 @@ func _layout(inset: Vector4) -> void:
 	_place_top(_revive_box, 320.0 + inset.y)
 	_place_top(_no_lives_box, 220.0 + inset.y)
 	_place_top(shop_panel.box, 96.0 + inset.y)
+	_place_top(review_panel.box, 96.0 + inset.y)
 	_place_top(lobby_panel.box, 96.0 + inset.y)
 	var banner := _banner_h + BANNER_GAP if _banner_h > 0.0 else 0.0
 	_place_bottom(_modes, 44.0 + inset.w + banner)
@@ -944,6 +984,7 @@ func _layout(inset: Vector4) -> void:
 	_place_bottom(_daily_line, 44.0 + inset.w + DAILY_LINE_UP)
 	_place_bottom(_no_lives_menu_row, 44.0 + inset.w)
 	_place_bottom(shop_panel.bottom, 44.0 + inset.w)
+	_place_bottom(review_panel.bottom, 44.0 + inset.w)
 	_place_bottom(lobby_panel.bottom, 44.0 + inset.w)
 	var w := 190.0
 	var h := 60.0
@@ -1030,7 +1071,7 @@ func _safe_insets() -> Vector4:
 
 
 func _set_panel(panel: Control) -> void:
-	for p in [_start, _over, _pause, _revive, _no_lives, _count, shop_panel, lobby_panel]:
+	for p in [_start, _over, _pause, _revive, _no_lives, _count, shop_panel, review_panel, lobby_panel]:
 		p.visible = p == panel
 	_pause_button.visible = false  # show_playing and show_revive show it
 	# Not on the pause screen: PRIVACY's corner is where the pause button was,

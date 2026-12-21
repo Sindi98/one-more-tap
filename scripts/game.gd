@@ -25,14 +25,6 @@ const MODES := {
 	# colour changes every few trains, never on right or wrong answers.
 	"intruso": {"theme_every": 4, "continue_min": 9999, "music": "neon", "test": true},
 }
-## What a wrong answer in INTRUSO is called, briefly, where it happened.
-const RESULT_WORDS := {
-	"early": "REASON_EARLY",
-	"late": "REASON_LATE",
-	"wrong": "RESULT_WRONG",
-	"false_alarm": "RESULT_NO_INTRUDER",
-	"missed": "RESULT_MISSED",
-}
 const PLAYFIELD_WIDTH := 720.0
 const SHOP_CAMERA_SHIFT := 0.2  ## shop open: the game behind slides down, below the cards
 const DEATH_PAUSE := 0.6  ## seconds of slow fall before the game over panel
@@ -82,6 +74,7 @@ var _preview := {}  ## kind -> look picked in the shop, shown until it closes
 var _shop_from := State.READY  ## where the shop was opened, to go back there
 var _sharing := false  ## the picture of the run is being drawn
 var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a random track
+var _review_closed_at := -1.0  ## _state_time when INTRUSO's review closed: MODES waits a moment after it
 var _run_best := 0  ## the best when the run started (today's in the daily): the next goal counts from it
 ## The run counts for the daily challenge: false for a retry in the modes
 ## where only the first attempt of the day counts (Daily.FIRST_ONLY).
@@ -127,7 +120,7 @@ func _ready() -> void:
 	hud.vibrate_pressed.connect(_on_vibrate_pressed)
 	hud.continue_pressed.connect(_on_continue_pressed)
 	hud.mode_pressed.connect(_on_mode_pressed)
-	hud.menu_pressed.connect(_on_menu_pressed)
+	hud.menu_pressed.connect(_on_modes_pressed)
 	hud.refill_pressed.connect(_on_refill_pressed)
 	hud.privacy_pressed.connect(ads.open_privacy_policy)
 	hud.consent_pressed.connect(ads.show_consent_options)
@@ -142,6 +135,8 @@ func _ready() -> void:
 	hockey.closed.connect(_on_hockey_closed)
 	hockey.changed.connect(_save)
 	hud.shop_panel.closed.connect(_on_shop_closed)
+	hud.mistakes_pressed.connect(_on_mistakes_pressed)
+	hud.review_panel.closed.connect(_on_review_closed)
 	hud.shop_panel.look_previewed.connect(_on_look_previewed)
 	hud.shop_panel.wear_pressed.connect(_on_wear_pressed)
 	hud.shop_panel.buy_pressed.connect(shop.buy)
@@ -322,6 +317,8 @@ func _back(system: bool) -> void:
 			_pause()
 		State.PAUSED:
 			_leave_paused_run()
+		State.OVER when hud.review_panel.visible:
+			hud.review_panel.go_back()  # the review of INTRUSO's mistakes: back to the result
 		State.OVER, State.NO_LIVES:
 			_on_menu_pressed()  # as MODES: waits the same moment after a fall or a result
 		State.SHOP:
@@ -522,7 +519,13 @@ func _show_over_panel() -> void:
 	if _is_test():
 		var test := run as Intruso
 		hud.show_result(
-			test.iq, _best_before, _new_record, test.correct, _result_note(), social.can_share()
+			test.iq,
+			_best_before,
+			_new_record,
+			test.correct,
+			_result_note(),
+			social.can_share(),
+			_review_picks().size()
 		)
 		if first:
 			_end_sound(test.iq)
@@ -614,6 +617,39 @@ func _result_note() -> String:
 	return "daily" if _run_counts else "practice"
 
 
+## The mistakes of the INTRUSO test just played that its review shows: none
+## in the daily challenge, counted attempt or practice, whose trains are the
+## same for everyone all day.
+func _review_picks() -> PackedInt32Array:
+	if not _is_test() or _run_day >= 0:
+		return PackedInt32Array()
+	return (run as Intruso).mistakes()
+
+
+## MISTAKES on the result: the review opens over it. The game stays on the
+## result (State.OVER): its wait, its sound and the ad between tests are not
+## touched.
+func _on_mistakes_pressed() -> void:
+	var picks := _review_picks()
+	if state == State.OVER and not picks.is_empty():
+		hud.show_review((run as Intruso).trains, picks)
+
+
+func _on_review_closed() -> void:
+	if state == State.OVER:
+		_review_closed_at = _state_time
+		hud.close_review()
+
+
+## MODES on screen. Right after the review closes it waits a moment: the
+## review's BACK sits where MODES is, and a double tap on it must not leave
+## the result. Android Back, pressed on purpose, does not wait (see _back).
+func _on_modes_pressed() -> void:
+	if state == State.OVER and _review_closed_at >= 0.0 and _state_time - _review_closed_at < RESTART_LOCK:
+		return
+	_on_menu_pressed()
+
+
 ## Leaving INTRUSO's result: the interstitial, if one is due, comes now, after
 ## the IQ was seen; then `then` (a new test, or the mode menu).
 func _leave_result(then: Callable) -> void:
@@ -654,6 +690,7 @@ func _continue_offer() -> String:
 func _set_state(s: State) -> void:
 	state = s
 	_state_time = 0.0
+	_review_closed_at = -1.0  # a new screen: no review was just closed on it
 	# The banner is for the start screen (the mode menu) only.
 	ads.set_banner_visible(state == State.READY)
 	hud.set_banner_height(ads.banner_height())
@@ -701,7 +738,7 @@ func _on_judged(_index: int, result: String, right: bool) -> void:
 		_vibrate(10)
 	else:
 		fx.burst(at, 6, ModeView.HOT, 0.6)
-		fx.float_text(tr(RESULT_WORDS.get(result, "RESULT_WRONG")), word, ModeView.HOT, room)
+		fx.float_text(tr(Intruso.RESULT_WORDS.get(result, "RESULT_WRONG")), word, ModeView.HOT, room)
 		sfx.wrong()
 		_vibrate(20)
 
