@@ -35,6 +35,7 @@ func _initialize() -> void:
 	await _test_review_survives_an_ads_change()
 	await _test_no_review_in_the_daily()
 	await _test_review_texts_fit()
+	await _test_double_tap_on_back()
 	_restore_save()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -477,4 +478,27 @@ func _test_review_texts_fit() -> void:
 		var title := display.get_string_size(tr("REVIEW_TITLE"), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x
 		_check(title <= 680.0, "%s: the title fits (%.0f of 680)" % [locale, title])
 	TranslationServer.set_locale("en")
+	await _drop(game)
+
+
+## BACK sits where MODES is: a second tap on that spot right after closing the
+## page must not leave the result (and bring the ad between tests).
+func _test_double_tap_on_back() -> void:
+	_fresh()
+	var game = await _game()
+	_result_with_mistakes(game)
+	var hud = game.hud
+	game._state_time = 5.0
+	game._on_mistakes_pressed()
+	hud.review_panel.closed.emit()  # BACK on the page
+	hud.menu_pressed.emit()  # the same spot, a moment later: MODES
+	_check(game.state == game.State.OVER and hud._over.visible, "a double tap on BACK stays on the result")
+	game._state_time += 0.4
+	hud.menu_pressed.emit()
+	_check(game.state == game.State.READY, "MODES works once the moment has passed")
+	# The next result does not inherit the wait.
+	_result_with_mistakes(game)
+	game._state_time = 1.1
+	hud.menu_pressed.emit()
+	_check(game.state == game.State.READY, "on the next result MODES works as usual")
 	await _drop(game)

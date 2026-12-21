@@ -74,6 +74,7 @@ var _preview := {}  ## kind -> look picked in the shop, shown until it closes
 var _shop_from := State.READY  ## where the shop was opened, to go back there
 var _sharing := false  ## the picture of the run is being drawn
 var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a random track
+var _review_closed_at := -1.0  ## _state_time when INTRUSO's review closed: MODES waits a moment after it
 var _run_best := 0  ## the best when the run started (today's in the daily): the next goal counts from it
 ## The run counts for the daily challenge: false for a retry in the modes
 ## where only the first attempt of the day counts (Daily.FIRST_ONLY).
@@ -119,7 +120,7 @@ func _ready() -> void:
 	hud.vibrate_pressed.connect(_on_vibrate_pressed)
 	hud.continue_pressed.connect(_on_continue_pressed)
 	hud.mode_pressed.connect(_on_mode_pressed)
-	hud.menu_pressed.connect(_on_menu_pressed)
+	hud.menu_pressed.connect(_on_modes_pressed)
 	hud.refill_pressed.connect(_on_refill_pressed)
 	hud.privacy_pressed.connect(ads.open_privacy_policy)
 	hud.consent_pressed.connect(ads.show_consent_options)
@@ -636,7 +637,17 @@ func _on_mistakes_pressed() -> void:
 
 func _on_review_closed() -> void:
 	if state == State.OVER:
+		_review_closed_at = _state_time
 		hud.close_review()
+
+
+## MODES on screen. Right after the review closes it waits a moment: the
+## review's BACK sits where MODES is, and a double tap on it must not leave
+## the result. Android Back, pressed on purpose, does not wait (see _back).
+func _on_modes_pressed() -> void:
+	if state == State.OVER and _review_closed_at >= 0.0 and _state_time - _review_closed_at < RESTART_LOCK:
+		return
+	_on_menu_pressed()
 
 
 ## Leaving INTRUSO's result: the interstitial, if one is due, comes now, after
@@ -679,6 +690,7 @@ func _continue_offer() -> String:
 func _set_state(s: State) -> void:
 	state = s
 	_state_time = 0.0
+	_review_closed_at = -1.0  # a new screen: no review was just closed on it
 	# The banner is for the start screen (the mode menu) only.
 	ads.set_banner_visible(state == State.READY)
 	hud.set_banner_height(ads.banner_height())
