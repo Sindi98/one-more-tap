@@ -53,6 +53,7 @@ func _initialize() -> void:
 	await _test_no_goal_on_a_record()
 	await _test_goal_after_a_continue()
 	await _test_daily_goal()
+	await _test_no_daily_goal_after_midnight()
 	await _test_goal_back_from_the_shop()
 	await _test_look_goal_stays_grey()
 	await _test_share_card_has_no_goal()
@@ -721,6 +722,23 @@ func _test_daily_goal() -> void:
 	game.daily.best["zigzag"] = 12
 	_end_run(game, 2)
 	_check(not game.hud._unlocked.visible, "no look goal in the daily")
+	await _drop(game)
+
+
+## A daily run that ends after midnight counts for nothing: no goal against
+## yesterday's best, which no score of that run can beat.
+func _test_no_daily_goal_after_midnight() -> void:
+	_remove_saves()
+	var game = await _game()
+	game._on_daily_pressed()
+	game.daily.best["zigzag"] = 12
+	game._press()
+	game.day_shift = 1
+	_run(game, _never, func() -> bool: return game.state == game.State.DYING)
+	game.run.score = 10
+	_run(game, _never, func() -> bool: return game.state != game.State.DYING)
+	_check(game.state == game.State.OVER and not game._new_record, "the run ended after midnight")
+	_check(not _record_line(game).contains(" · "), "no goal for a run that counts for nothing (%s)" % _record_line(game))
 	await _drop(game)
 
 

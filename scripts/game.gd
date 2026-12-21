@@ -540,7 +540,9 @@ func _show_over_panel() -> void:
 		social.can_share(),
 		first
 	)
-	hud.show_goal(0 if _new_record else Goal.gap(run.score, _run_best), _look_goal())
+	# A daily run that ended after midnight counts for nothing: no goal for it.
+	var stale := _run_day >= 0 and _run_day != daily.day
+	hud.show_goal(0 if _new_record or stale else Goal.gap(run.score, _run_best), _look_goal())
 	_show_daily_line()
 	if first:
 		# The pop and its sound come once the score has counted up (and the
