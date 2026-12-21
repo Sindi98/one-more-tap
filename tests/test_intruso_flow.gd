@@ -13,6 +13,9 @@ const MAX_FRAMES := 60 * 400
 
 var _fails := 0
 var _aside := {}  ## path -> bytes of the developer's files
+var _skip := []  ## _with_mistakes: the trains it lets go by
+var _empty := -1  ## _with_mistakes: the train with no odd one it taps on
+var _empty_tapped := false
 
 
 func _initialize() -> void:
@@ -26,6 +29,12 @@ func _initialize() -> void:
 	await _test_daily_first_attempt_counts()
 	await _test_daily_attempt_survives_restart()
 	await _test_share_texts()
+	await _test_mistakes_button()
+	await _test_review_pages()
+	await _test_review_back_and_retry()
+	await _test_review_survives_an_ads_change()
+	await _test_no_review_in_the_daily()
+	await _test_review_texts_fit()
 	_restore_save()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -283,4 +292,182 @@ func _test_share_texts() -> void:
 	game._on_retry_pressed()
 	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
 	_check(game._share_text() == tr("SHARE_TEXT_INTRUSO") % [70, Social.SITE_URL], "a practice run shares as a plain test")
+	await _drop(game)
+
+
+# --- the review of the mistakes ---------------------------------------------
+
+
+## The mistakes _with_mistakes will make in the test behind the screen: the
+## first three trains with an odd one go by, and the first with none gets a tap.
+func _plan_mistakes(game) -> PackedInt32Array:
+	_skip = []
+	_empty = -1
+	_empty_tapped = false
+	for i in game.run.trains.size():
+		var t = game.run.trains[i]
+		if t.intruder >= 0 and _skip.size() < 3:
+			_skip.append(i)
+		elif t.intruder < 0 and _empty < 0:
+			_empty = i
+	var out := PackedInt32Array(_skip + [_empty])
+	out.sort()
+	return out
+
+
+## Like _oracle, but makes the mistakes _plan_mistakes chose.
+func _with_mistakes(game) -> void:
+	var r = game.run
+	if game.state != game.State.PLAYING or r.phase != Intruso.Phase.ARRIVE:
+		return
+	if r.current == _empty:
+		if not _empty_tapped and r.in_ring() >= 0:
+			_empty_tapped = true
+			game._press()
+		return
+	if r.current in _skip:
+		return
+	_oracle(game)
+
+
+## A normal test played to its result with four mistakes; returns them.
+func _result_with_mistakes(game) -> PackedInt32Array:
+	_intruso(game)
+	var expected := _plan_mistakes(game)
+	game._press()
+	_run(game, _with_mistakes, func() -> bool: return game.state == game.State.OVER)
+	return expected
+
+
+func _test_mistakes_button() -> void:
+	_fresh()
+	var game = await _game()
+	var expected := _result_with_mistakes(game)
+	var hud = game.hud
+	var test := game.run as Intruso
+	_check(test.mistakes() == expected, "the mistakes are the trains let go by and the false alarm (got %s, wanted %s)" % [test.mistakes(), expected])
+	_check(hud._mistakes.visible and hud._mistakes.text == tr("MISTAKES") % expected.size(), "MISTAKES %d beside RETRY (%s)" % [expected.size(), hud._mistakes.text])
+	_check(hud._retry.custom_minimum_size.x == Hud.BUTTON_PAIR_W, "RETRY takes half the row")
+	game._state_time = 1.1
+	game._on_retry_pressed()
+	_run(game, _oracle, func() -> bool: return game.state == game.State.OVER)
+	_check(not hud._mistakes.visible and hud._retry.custom_minimum_size.x == Hud.BUTTON_W, "24 of 24 right: no MISTAKES, RETRY alone")
+	await _drop(game)
+
+
+func _test_review_pages() -> void:
+	_fresh()
+	var game = await _game()
+	var expected := _result_with_mistakes(game)
+	var hud = game.hud
+	var panel = hud.review_panel
+	game._on_mistakes_pressed()
+	_check(panel.visible and not hud._over.visible and game.state == game.State.OVER, "MISTAKES opens the page over the result")
+	for page in expected.size():
+		var i: int = expected[page]
+		var word: String = "RESULT_NO_INTRUDER" if i == _empty else Intruso.RESULT_WORDS["missed"]
+		_check(panel.page == page, "page %d" % (page + 1))
+		_check(panel._line.text == tr("REVIEW_TRAIN") % [i + 1, Intruso.TRAINS, tr(word)], "page %d names train %d and what went wrong (%s)" % [page + 1, i + 1, panel._line.text])
+		_check(panel._page_label.text == "%d / %d" % [page + 1, expected.size()], "page %d counts (%s)" % [page + 1, panel._page_label.text])
+		_check(panel._prev.disabled == (page == 0), "page %d: back arrow %s" % [page + 1, "off" if page == 0 else "on"])
+		_check(panel._next.disabled == (page == expected.size() - 1), "page %d: next arrow" % (page + 1))
+		if page < expected.size() - 1:
+			panel.step(1)
+	panel.step(1)
+	_check(panel.page == expected.size() - 1, "past the last page it stays on the last")
+	panel.step(-1)
+	_check(panel.page == expected.size() - 2, "the back arrow goes back one")
+	await _drop(game)
+
+
+func _test_review_back_and_retry() -> void:
+	_fresh()
+	var game = await _game()
+	_result_with_mistakes(game)
+	var hud = game.hud
+	var panel = hud.review_panel
+	var iq: String = hud._final.text
+	game._state_time = 1.1
+	game._on_mistakes_pressed()
+	game._back(true)
+	_check(hud._over.visible and not panel.visible and game.state == game.State.OVER, "Back: the result again")
+	_check(hud._final.text == iq and hud._mistakes.visible, "as it was")
+	_check(game._state_time >= 1.1, "with no new wait")
+	game._on_mistakes_pressed()
+	game._back(false)
+	_check(hud._over.visible and not panel.visible, "Esc does the same")
+	var test = game.run
+	game._on_retry_pressed()
+	_check(game.state == game.State.PLAYING and game.run != test, "RETRY at once starts a new test")
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	var count := (game.run as Intruso).mistakes().size()
+	_check(count == 20 and hud._mistakes.text == tr("MISTAKES") % count, "that test's MISTAKES are its own (%s)" % hud._mistakes.text)
+	game._state_time = 1.1
+	game._on_mistakes_pressed()
+	_check(panel._page_label.text == "1 / %d" % count, "and the page shows them")
+	game._back(true)
+	game._back(true)
+	_check(game.state == game.State.READY, "a second Back leaves the result, as MODES does")
+	await _drop(game)
+
+
+func _test_review_survives_an_ads_change() -> void:
+	_fresh()
+	var game = await _game()
+	_result_with_mistakes(game)
+	var hud = game.hud
+	game._on_mistakes_pressed()
+	game._on_ads_changed()
+	game._on_shop_changed()
+	_check(hud.review_panel.visible, "an ads or shop change leaves the page open")
+	game._back(true)
+	_check(hud._mistakes.visible, "MISTAKES is still there")
+	_check(hud._mistakes.custom_minimum_size.x == Hud.BUTTON_PAIR_W and hud._retry.custom_minimum_size.x == Hud.BUTTON_PAIR_W, "side by side with RETRY (%.0f, %.0f)" % [hud._mistakes.custom_minimum_size.x, hud._retry.custom_minimum_size.x])
+	await _drop(game)
+
+
+## Today's trains are the same for everyone all day: no review of them, for
+## the attempt that counts or for practice.
+func _test_no_review_in_the_daily() -> void:
+	_fresh()
+	var game = await _game()
+	_intruso(game)
+	game._on_daily_pressed()
+	game._press()
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	var hud = game.hud
+	_check(hud._note.text == tr("DAILY_COUNTED") and not hud._mistakes.visible, "the daily's attempt: no MISTAKES")
+	game._on_mistakes_pressed()
+	_check(not hud.review_panel.visible, "and no way to the page")
+	game._state_time = 1.1
+	game._on_retry_pressed()
+	_run(game, _never, func() -> bool: return game.state == game.State.OVER)
+	_check(hud._note.text == tr("DAILY_PRACTICE") and not hud._mistakes.visible, "practice plays today's trains: no MISTAKES either")
+	game._on_mistakes_pressed()
+	_check(not hud.review_panel.visible, "and no way to the page")
+	await _drop(game)
+
+
+func _test_review_texts_fit() -> void:
+	_fresh()
+	var game = await _game()
+	_result_with_mistakes(game)
+	var hud = game.hud
+	var bold: Font = UiKit.load_font(UiKit.BODY_BOLD_FONT)
+	var display: Font = UiKit.load_font(UiKit.DISPLAY_FONT)
+	for locale in ["en", "it", "es", "pt", "de", "fr"]:
+		TranslationServer.set_locale(locale)
+		for key in ["MISTAKES", "REVIEW_TITLE", "REVIEW_TRAIN"]:
+			_check(tr(key) != key, "%s: %s exists" % [locale, key])
+		hud._mistakes.text = tr("MISTAKES") % 24
+		hud._retry.text = tr("RETRY")
+		var row: float = hud._mistakes.get_combined_minimum_size().x + 20.0 + hud._retry.get_combined_minimum_size().x
+		_check(row <= 680.0, "%s: MISTAKES 24 and RETRY fit one row (%.0f of 680)" % [locale, row])
+		var widest := 0.0
+		for key in Intruso.RESULT_WORDS.values():
+			widest = maxf(widest, bold.get_string_size(tr("REVIEW_TRAIN") % [24, 24, tr(key)], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x)
+		_check(widest <= 680.0, "%s: the train line fits (%.0f of 680)" % [locale, widest])
+		var title := display.get_string_size(tr("REVIEW_TITLE"), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x
+		_check(title <= 680.0, "%s: the title fits (%.0f of 680)" % [locale, title])
+	TranslationServer.set_locale("en")
 	await _drop(game)

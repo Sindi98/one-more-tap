@@ -134,6 +134,8 @@ func _ready() -> void:
 	hockey.closed.connect(_on_hockey_closed)
 	hockey.changed.connect(_save)
 	hud.shop_panel.closed.connect(_on_shop_closed)
+	hud.mistakes_pressed.connect(_on_mistakes_pressed)
+	hud.review_panel.closed.connect(_on_review_closed)
 	hud.shop_panel.look_previewed.connect(_on_look_previewed)
 	hud.shop_panel.wear_pressed.connect(_on_wear_pressed)
 	hud.shop_panel.buy_pressed.connect(shop.buy)
@@ -314,6 +316,8 @@ func _back(system: bool) -> void:
 			_pause()
 		State.PAUSED:
 			_leave_paused_run()
+		State.OVER when hud.review_panel.visible:
+			hud.review_panel.go_back()  # the review of INTRUSO's mistakes: back to the result
 		State.OVER, State.NO_LIVES:
 			_on_menu_pressed()  # as MODES: waits the same moment after a fall or a result
 		State.SHOP:
@@ -514,7 +518,13 @@ func _show_over_panel() -> void:
 	if _is_test():
 		var test := run as Intruso
 		hud.show_result(
-			test.iq, _best_before, _new_record, test.correct, _result_note(), social.can_share()
+			test.iq,
+			_best_before,
+			_new_record,
+			test.correct,
+			_result_note(),
+			social.can_share(),
+			_review_picks().size()
 		)
 		if first:
 			_end_sound(test.iq)
@@ -604,6 +614,29 @@ func _result_note() -> String:
 	if _run_day < 0:
 		return ""
 	return "daily" if _run_counts else "practice"
+
+
+## The mistakes of the INTRUSO test just played that its review shows: none
+## in the daily challenge, counted attempt or practice, whose trains are the
+## same for everyone all day.
+func _review_picks() -> PackedInt32Array:
+	if not _is_test() or _run_day >= 0:
+		return PackedInt32Array()
+	return (run as Intruso).mistakes()
+
+
+## MISTAKES on the result: the review opens over it. The game stays on the
+## result (State.OVER): its wait, its sound and the ad between tests are not
+## touched.
+func _on_mistakes_pressed() -> void:
+	var picks := _review_picks()
+	if state == State.OVER and not picks.is_empty():
+		hud.show_review((run as Intruso).trains, picks)
+
+
+func _on_review_closed() -> void:
+	if state == State.OVER:
+		hud.close_review()
 
 
 ## Leaving INTRUSO's result: the interstitial, if one is due, comes now, after
