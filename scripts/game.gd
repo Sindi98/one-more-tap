@@ -559,7 +559,7 @@ func _show_over_panel() -> void:
 			func() -> void:
 				if state == State.OVER and run == r:
 					_end_sound(r.score)
-					_apply_frame_cap()  # the score is still now
+				hud.after_pop(_apply_frame_cap)  # still once NEW RECORD has popped
 		)
 	_apply_frame_cap()  # the display's rate while the score counts up
 
@@ -714,7 +714,7 @@ func _set_state(s: State) -> void:
 
 ## Frames a second for what is on screen: 0, the display's rate, while
 ## something moves that a player follows (a run, the 3-2-1, an AIR HOCKEY
-## match, the game over's score counting up); STILL_FPS on still screens (the
+## match, the game over's score counting up and NEW RECORD popping); STILL_FPS on still screens (the
 ## start screen, a game over, INTRUSO's result and review, the shop, pause,
 ## the lives wait, an ad, AIR HOCKEY's lobbies). It saves battery and heat.
 func _frame_cap() -> int:
@@ -724,7 +724,7 @@ func _frame_cap() -> int:
 		State.HOCKEY:
 			return 0 if hockey.phase == HockeyGame.Phase.PLAY else STILL_FPS
 		State.OVER:
-			return 0 if not hud.count_done() else STILL_FPS
+			return 0 if not hud.settled() else STILL_FPS
 	return STILL_FPS
 
 

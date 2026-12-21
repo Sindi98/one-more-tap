@@ -36,6 +36,7 @@ const PICKER_BUTTON_W := 160.0  ## four modes in one row on a 720 wide screen
 const PICKER_FONT := 26
 const BANNER_GAP := 24.0  ## between the banner and the buttons above it: no accidental taps
 const COUNT_TIME := 0.25  ## seconds for the final score to count up
+const SPARKS_TIME := 0.7  ## the longest life of NEW RECORD's sparks (Fx.burst): the pop is not over before
 const DAILY_DOT := 14  ## the dot on DAILY, in units
 const START_LINE_W := 720.0  ## the start screen's record line may be this wide at most
 const DAILY_LINE_UP := 86.0  ## the daily game over's line sits this far above MODES/SHARE's bottom
@@ -87,6 +88,7 @@ var _body_bold: Font
 var _neon := Color.from_hsv(188.0 / 360.0, 0.78, 1.0)
 var _last_hue := -1000.0
 var _neon_labels: Array[Label] = []  ## labels whose colour follows the theme
+var _pop_tween: Tween  ## NEW RECORD's pop, held through its sparks (see settled)
 var _stale := {}  ## panel -> true: the theme colour moved while it was hidden (see _recolour)
 var _mode := "zigzag"
 var _digits := 0  ## scores are padded with zeros to this many digits
@@ -383,6 +385,22 @@ func record_pop(big: bool) -> void:
 		t.tween_property(_record, "scale", Vector2.ONE, 0.1)
 	else:
 		t.tween_property(_record, "scale", Vector2.ONE, 0.2).from(Vector2(0.6, 0.6)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_interval(SPARKS_TIME)  # the sparks behind it fly a moment longer
+	_pop_tween = t
+
+
+## The game over is still: the score has counted up and NEW RECORD, if any,
+## has popped (the game draws it at the display's rate until then).
+func settled() -> bool:
+	return count_done() and (_pop_tween == null or not _pop_tween.is_running())
+
+
+## Calls `then` once NEW RECORD has popped (at once if it is not popping).
+func after_pop(then: Callable) -> void:
+	if _pop_tween == null or not _pop_tween.is_running():
+		then.call()
+	else:
+		_pop_tween.finished.connect(then, CONNECT_ONE_SHOT)
 
 
 ## The centre of the record line on screen (the game bursts sparks behind it).

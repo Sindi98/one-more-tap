@@ -142,25 +142,35 @@ func _test_no_load_on_a_mode_tap() -> void:
 	await process_frame
 
 
-## DINO, ZIGZAG, DINO... quickly, with loads still on their way: no path asked
-## for twice, and DINO goes on where it was.
+## DINO, ZIGZAG, DINO... quickly: nothing loads on a switch's frame, at most
+## one request per list is on its way, and a list taken up again goes on with
+## the same track from where it was, even once no player holds it.
 func _test_quick_switches() -> void:
 	var m := await _fresh_music()
-	var tracks := 0
-	for list in Music.PLAYLISTS:
-		tracks += Music.PLAYLISTS[list].size()
-	m.set_playlist("retro")
-	var most := 0
-	for i in 10:
-		m.set_playlist("neon")
-		m.set_playlist("retro")
-		most = maxi(most, m._requested.size())
-	_check(most <= tracks, "never more requests than tracks (%d)" % most)
-	m.set_playlist("neon")
-	var back: int = m._resume["retro"][0]
 	m.set_playlist("retro")
 	await _settle(m)
-	_check(m._index == back and m._active.stream.resource_path == Music.FOLDER + Music.PLAYLISTS["retro"][back] + ".ogg", "DINO goes on with the track it left")
+	m.set_playlist("neon")
+	await _settle(m)
+	var loads: int = m.sync_loads
+	var most := 0
+	for i in 10:
+		m.set_playlist("retro")
+		m.set_playlist("neon")
+		most = maxi(most, m._requested.size())
+	_check(m.sync_loads == loads, "quick switches load nothing on their frames (%d loads)" % (m.sync_loads - loads))
+	_check(most <= 2, "at most one request per list on its way (%d)" % most)
+	await _settle(m)
+	m.set_playlist("retro")
+	var at: Array = m._resume["neon"]
+	# Two tracks of DINO's list on both players: ZIGZAG's is held by nothing else.
+	m._start(m._take_next(), 0.0, 0.0)
+	m._start(m._take_next(), 0.0, 0.0)
+	await _settle(m)
+	loads = m.sync_loads
+	m.set_playlist("neon")
+	_check(m._active.stream == at[2] and m._index == int(at[0]), "ZIGZAG goes on with the same track")
+	_check(is_equal_approx(m._last_from, float(at[1])), "from where it was (%.2f, %.2f)" % [m._last_from, float(at[1])])
+	_check(m.sync_loads == loads, "and loads nothing (%d loads)" % (m.sync_loads - loads))
 	m.queue_free()
 	await process_frame
 

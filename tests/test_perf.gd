@@ -202,7 +202,24 @@ func _test_frame_cap_per_state() -> void:
 		if hud.count_done():
 			break
 		await process_frame
-	_cap_is(game, 30, "once it has counted")
+	_check(game._new_record, "a first score is a record")
+	_cap_is(game, 0, "counted: NEW RECORD pops at the display's rate")
+	# Wait for the pop itself (a tween on real time), not for a number of frames.
+	if hud._pop_tween != null and hud._pop_tween.is_running():
+		await hud._pop_tween.finished
+	await process_frame
+	_cap_is(game, 30, "once it has popped and its sparks are gone")
+	game._state_time = 1.0
+	game._on_retry_pressed()
+	_run(game, func() -> bool: return game.state == game.State.DYING)
+	game.run.score = 3
+	_run(game, func() -> bool: return game.state != game.State.DYING)
+	for i in 120:
+		if hud.count_done():
+			break
+		await process_frame
+	_check(game.state == game.State.OVER and not game._new_record, "a game over with no record")
+	_cap_is(game, 30, "no pop: 30 once counted")
 	game._open_shop("extra")
 	_cap_is(game, 30, "the shop")
 	game._on_shop_closed()
