@@ -43,6 +43,8 @@ func _initialize() -> void:
 	await _test_milestone_after_end()
 	await _test_no_milestone_at_4()
 	await _test_share_with_the_streak()
+	await _test_start_line_after_midnight_away()
+	await _test_start_line_after_a_refill()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -537,4 +539,51 @@ func _test_share_with_the_streak() -> void:
 	game.daily.play(game.daily.day)
 	_to_intruso_result(game)
 	_check(game._share_text() == tr("SHARE_TEXT_INTRUSO") % [game._result(), Social.SITE_URL], "a practice retry is shared as before")
+	await _drop(game)
+
+
+# --- from the final review ----------------------------------------------------------------
+
+
+## Midnight while in the shop or on the no-lives panel: back on the start
+## screen, the line is today's (the count can be broken, INTRUSO's attempt is
+## open again), and so is the track behind it.
+func _test_start_line_after_midnight_away() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_set_streak(game, 4, false)
+	_check(_start_line(game).ends_with(tr("STREAK_DAYS") % 4), "four days, kept until today")
+	game._on_shop_pressed()
+	game.day_shift = 1
+	game._process(1.1)
+	game._on_shop_closed()
+	_check(_start_line(game).find(" · ") < 0, "back from the shop after midnight: the count is broken (%s)" % _start_line(game))
+	_check(game._run_day == game.daily.day, "and today's track waits behind the start screen")
+	await _drop(game)
+	_remove_saves()
+	game = await _daily_game("intruso")
+	game.daily.attempt_day["intruso"] = game.daily.day
+	game.daily.best["intruso"] = 118
+	_set_streak(game, 4)
+	_check(_start_line(game).begins_with(tr("DAILY_IQ_TODAY") % 118), "today's IQ on the start line")
+	game._set_state(game.State.NO_LIVES)
+	game.day_shift = 1
+	game._process(1.1)
+	_check(game.state == game.State.READY, "the no-lives panel goes")
+	_check(_start_line(game) == tr("FIRST_IQ") + " · " + tr("STREAK_DAYS") % 4, "after midnight, the new day's test is open (%s)" % _start_line(game))
+	await _drop(game)
+
+
+## A daily game over, then RETRY with no lives and a video that refills them:
+## the start line has the count this run just made, not the one before it.
+func _test_start_line_after_a_refill() -> void:
+	_remove_saves()
+	var game = await _daily_game()
+	_set_streak(game, 3, false)
+	_to_game_over(game)
+	_check(game.daily.streak == 4, "the run made 4 days")
+	game._set_state(game.State.NO_LIVES)
+	game._on_refill_closed(true)
+	_check(game.state == game.State.READY, "the refill opens the start screen")
+	_check(_start_line(game).ends_with(tr("STREAK_DAYS") % 4), "with today's count (%s)" % _start_line(game))
 	await _drop(game)

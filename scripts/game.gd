@@ -193,11 +193,9 @@ func _process(delta: float) -> void:
 		State.NO_LIVES:
 			lives.update(_now())
 			if lives.count > 0 or not lives_on:
-				_set_state(State.READY)  # one came back while waiting, or ads were removed
-				hud.show_start(_shown_best())
+				_back_to_start()  # one came back while waiting, or ads were removed
 			elif ads.video_missing():
-				_set_state(State.READY)  # no video to win them back: the next run is free
-				hud.show_start(_shown_best(), tr("FREE_RUN"))
+				_back_to_start(tr("FREE_RUN"))  # no video to win them back: the next run is free
 	if state in [State.READY, State.OVER, State.NO_LIVES]:
 		_show_lives()
 
@@ -377,8 +375,7 @@ func _set_mode(m: String) -> void:
 		views[k].visible = k == mode
 	hud.set_mode(mode, _daily_number())
 	hud.set_best(0 if _is_test() else _shown_best())
-	hud.daily_used = daily_on and mode in Daily.FIRST_ONLY and daily.attempted_today(mode)
-	hud.daily_streak = daily.streak_now()
+	_refresh_daily_hud()
 	_new_run()
 	_set_state(State.READY)
 	hud.show_start(_shown_best())
@@ -871,8 +868,7 @@ func _on_refill_closed(earned: bool) -> void:
 	lives.refill()
 	_save()
 	_vibrate(20)
-	_set_state(State.READY)  # the run behind the panel is fresh: start when ready
-	hud.show_start(_shown_best())
+	_back_to_start()  # the run behind the panel is fresh: start when ready
 
 
 func _on_ads_changed() -> void:
@@ -907,8 +903,25 @@ func _on_shop_closed() -> void:
 	if _shop_from == State.OVER:
 		_show_over_panel()
 	else:
-		_set_state(State.READY)
-		hud.show_start(_shown_best())
+		_back_to_start()
+
+
+## Back on the start screen with the run that waited behind (from the shop or
+## the no-lives panel, a refill included). The start line is refreshed (a daily
+## run just ended may have changed the count), and if midnight came meanwhile
+## the daily's track is today's.
+func _back_to_start(notice := "") -> void:
+	if daily_on and _run_day != daily.day:
+		_new_run()
+	_set_state(State.READY)
+	_refresh_daily_hud()
+	hud.show_start(_shown_best(), notice)
+
+
+## What the start line needs to know of today's challenge.
+func _refresh_daily_hud() -> void:
+	hud.daily_used = daily_on and mode in Daily.FIRST_ONLY and daily.attempted_today(mode)
+	hud.daily_streak = daily.streak_now()
 
 
 ## A card was picked: its look shows on the game behind, owned or not.
