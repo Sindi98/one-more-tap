@@ -47,6 +47,16 @@ func _initialize() -> void:
 	await _test_record_after_a_continue_sounds()
 	await _test_record_pop_shows_after_the_count()
 	await _test_second_tap_on_the_pause_corner_resumes()
+	await _test_goal_when_close()
+	await _test_no_goal_when_far()
+	await _test_look_goal()
+	await _test_no_goal_on_a_record()
+	await _test_goal_after_a_continue()
+	await _test_daily_goal()
+	await _test_goal_back_from_the_shop()
+	await _test_look_goal_stays_grey()
+	await _test_share_card_has_no_goal()
+	_test_goal_texts_fit()
 	_restore_saves()
 	print("all tests passed" if _fails == 0 else "%d failures" % _fails)
 	quit(1 if _fails > 0 else 0)
@@ -626,3 +636,131 @@ func _test_second_tap_on_the_pause_corner_resumes() -> void:
 	_check(game.state == game.State.COUNTDOWN, "it resumes, like a tap anywhere on the pause screen (state %d)" % game.state)
 	await _drop(game)
 
+
+
+# --- the next goal on the game over ---------------------------------------------------------
+
+
+func _record_line(game) -> String:
+	return game.hud._record.text
+
+
+func _best_line(best: int, key := "BEST") -> String:
+	return "%s  %d" % [tr(key), best]
+
+
+## A ZIGZAG game over at `score` with `best` held before the run.
+func _over_at(score: int, best: int):
+	_remove_saves()
+	var game = await _game()
+	game.best["zigzag"] = best
+	_end_run(game, score)
+	return game
+
+
+func _test_goal_when_close() -> void:
+	var game = await _over_at(26, 30)
+	_check(_record_line(game) == _best_line(30) + " · " + tr("TO_GO") % 5, "close to the best: 5 to go (%s)" % _record_line(game))
+	await _drop(game)
+
+
+func _test_no_goal_when_far() -> void:
+	var game = await _over_at(10, 30)
+	_check(_record_line(game) == _best_line(30), "far from the best: no goal (%s)" % _record_line(game))
+	_check(not game.hud._unlocked.visible, "and ICE, owned, is no goal")
+	await _drop(game)
+
+
+func _test_look_goal() -> void:
+	var game = await _over_at(3, 10)
+	_check(_record_line(game) == _best_line(10), "too far for a gap (%s)" % _record_line(game))
+	_check(game.hud._unlocked.visible and game.hud._unlocked.text == tr("LOOK_GOAL") % [tr("LOOK_GHIACCIO"), 25, 22], "the look still to earn (%s)" % game.hud._unlocked.text)
+	_check(game.hud._unlocked.label_settings.font_color == UiKit.MUTED, "in grey")
+	await _drop(game)
+
+
+func _test_no_goal_on_a_record() -> void:
+	var game = await _over_at(12, 10)
+	_check(game._new_record and not game.hud._unlocked.visible, "a NEW RECORD keeps its moment: no goal")
+	await _drop(game)
+
+
+## A first death that set a record, then a CONTINUE: the gap counts from the
+## best held when the run started, not from the one this run just made.
+func _test_goal_after_a_continue() -> void:
+	_remove_saves()
+	var game = await _game()
+	game.best["zigzag"] = 30
+	game.shop.inventory.tokens = 3
+	_end_run(game, 32)
+	_check(game._new_record and game.best["zigzag"] == 32, "the first death is a record")
+	await _real_frames(30)
+	game._state_time = 1.0
+	game._on_continue_pressed()
+	game._state_time = 1.0
+	game._press()
+	_run(game, _never, func() -> bool: return game.state == game.State.DYING)
+	game.run.score = 32
+	_run(game, _never, func() -> bool: return game.state != game.State.DYING)
+	_check(game.state == game.State.OVER and not game._new_record, "no new point after the continue")
+	_check(_record_line(game) == _best_line(32), "no goal against the record this run made (%s)" % _record_line(game))
+	await _drop(game)
+
+
+func _test_daily_goal() -> void:
+	_remove_saves()
+	var game = await _game()
+	game._on_daily_pressed()
+	game.daily.best["zigzag"] = 12
+	_end_run(game, 10)
+	_check(_record_line(game) == _best_line(12, "DAILY_BEST") + " · " + tr("TO_GO") % 3, "the daily: 3 to beat today's best (%s)" % _record_line(game))
+	await _drop(game)
+	_remove_saves()
+	game = await _game()
+	game._on_daily_pressed()
+	game.daily.best["zigzag"] = 12
+	_end_run(game, 2)
+	_check(not game.hud._unlocked.visible, "no look goal in the daily")
+	await _drop(game)
+
+
+## The panel is drawn again on the way back from the shop: the goal shows once.
+func _test_goal_back_from_the_shop() -> void:
+	var game = await _over_at(26, 30)
+	game._state_time = 1.0
+	game._open_shop("extra")
+	game._on_shop_closed()
+	_check(_record_line(game) == _best_line(30) + " · " + tr("TO_GO") % 5, "back from the shop, the goal once (%s)" % _record_line(game))
+	await _drop(game)
+
+
+func _test_look_goal_stays_grey() -> void:
+	var game = await _over_at(3, 10)
+	game.hud.set_hue(200.0)
+	_check(game.hud._unlocked.label_settings.font_color == UiKit.MUTED, "the theme colour changes, the goal stays grey")
+	await _drop(game)
+
+
+## The share card prints the record line without the goal.
+func _test_share_card_has_no_goal() -> void:
+	var game = await _over_at(26, 30)
+	_check(game.hud._record_plain == _best_line(30), "the card's record text has no goal (%s)" % game.hud._record_plain)
+	await _drop(game)
+
+
+func _test_goal_texts_fit() -> void:
+	var bold: Font = UiKit.load_font(UiKit.BODY_BOLD_FONT)
+	var longest := ""
+	for locale in ["en", "it", "es", "pt", "de", "fr"]:
+		TranslationServer.set_locale(locale)
+		for key in ["TO_GO", "LOOK_GOAL"]:
+			_check(tr(key) != key, "%s: %s exists" % [locale, key])
+		for best_key in ["BEST", "DAILY_BEST"]:
+			var line := "%s  %d" % [tr(best_key), 99999] + " · " + tr("TO_GO") % 9999
+			var w := bold.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+			_check(w <= 680.0, "%s: \"%s\" fits (%.0f of 680)" % [locale, line, w])
+		for name in ["LOOK_GHIACCIO", "LOOK_ANELLO", "LOOK_DESERTO"]:
+			var goal := tr("LOOK_GOAL") % [tr(name), 500, 500]
+			var gw := bold.get_string_size(goal, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+			_check(gw <= 680.0, "%s: \"%s\" fits (%.0f of 680)" % [locale, goal, gw])
+	TranslationServer.set_locale("en")

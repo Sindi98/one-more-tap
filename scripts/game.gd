@@ -82,6 +82,7 @@ var _preview := {}  ## kind -> look picked in the shop, shown until it closes
 var _shop_from := State.READY  ## where the shop was opened, to go back there
 var _sharing := false  ## the picture of the run is being drawn
 var _run_day := -1  ## the day of the daily challenge the run plays, -1 for a random track
+var _run_best := 0  ## the best when the run started (today's in the daily): the next goal counts from it
 ## The run counts for the daily challenge: false for a retry in the modes
 ## where only the first attempt of the day counts (Daily.FIRST_ONLY).
 var _run_counts := true
@@ -445,6 +446,9 @@ func _start_run() -> void:
 			_daily_played()  # the attempt is used: today's challenge is played
 	if lives_on or first_only:
 		_save()
+	# A continue does not start a run: a record its first death made is not
+	# the next goal of the death after it.
+	_run_best = daily.best_of(mode) if _run_day >= 0 else best[mode]
 	run.start()
 	_set_state(State.PLAYING)
 	hud.show_playing()
@@ -536,6 +540,7 @@ func _show_over_panel() -> void:
 		social.can_share(),
 		first
 	)
+	hud.show_goal(0 if _new_record else Goal.gap(run.score, _run_best), _look_goal())
 	_show_daily_line()
 	if first:
 		# The pop and its sound come once the score has counted up (and the
@@ -1017,6 +1022,21 @@ func _daily_notice() -> String:
 
 
 ## The record shown with the mode: the best of today in the daily challenge.
+## The look a random track's game over still offers to earn ("ICE AT 25: 22
+## TO GO"), or "": not in the daily, not on a record or when a look was just
+## unlocked, and not when the best line already shows a gap.
+func _look_goal() -> String:
+	if _run_day >= 0 or _new_record or not _unlocked_looks.is_empty():
+		return ""
+	if Goal.gap(run.score, _run_best) > 0:
+		return ""
+	var id := Goal.next_look(mode, best[mode])
+	if id.is_empty():
+		return ""
+	var at := int(Catalog.LOOKS[id]["unlock"][1])
+	return tr("LOOK_GOAL") % [tr(Catalog.LOOKS[id]["name"]), at, at - run.score]
+
+
 func _shown_best() -> int:
 	return daily.best_of(mode) if daily_on else best[mode]
 

@@ -89,6 +89,8 @@ var _mode := "zigzag"
 var _digits := 0  ## scores are padded with zeros to this many digits
 var _banner_h := 0.0  ## height of the ad banner along the bottom edge, 0 if none
 var _new_record := false  ## the game over panel on screen shows a new record
+var _record_plain := ""  ## the record line without the next goal: the share card prints it
+var _unlocked_goal := false  ## the NEW STYLE row shows a look still to earn, in grey
 
 var _root: Control
 var _top: VBoxContainer
@@ -309,6 +311,7 @@ func show_over(
 		_count_up(score)
 	var new_key := "DAILY_NEW_RECORD" if _daily > 0 else "NEW_RECORD"
 	_record.text = tr(new_key) if new_record else "%s  %d" % [tr(_best_key()), best]
+	_record_plain = _record.text
 	_record.label_settings.font_color = _neon if new_record else MUTED
 	# A new record waits for the count and its pop (record_pop): see-through,
 	# so its row keeps its place and nothing below it moves.
@@ -317,6 +320,7 @@ func show_over(
 	_stats.text = stats
 	_unlocked.text = tr("NEW_STYLE") % ", ".join(unlocked)
 	_unlocked.visible = not unlocked.is_empty()
+	_unlocked_colour(false)
 	_share.visible = can_share
 	set_continue_offer(offer, tokens)
 	_set_panel(_over)
@@ -366,6 +370,26 @@ func record_center() -> Vector2:
 	return _record.get_global_rect().get_center()
 
 
+## The next goal on a game over that is no record (see Goal), after show_over,
+## which clears it: gap > 0 adds the points still missing to the best line
+## ("BEST  30 · 5 TO GO"); look, already worded, takes the NEW STYLE row in grey.
+func show_goal(gap: int, look: String) -> void:
+	_record.text = _record_plain + " · " + tr("TO_GO") % gap if gap > 0 else _record_plain
+	if not look.is_empty():
+		_unlocked.text = look
+		_unlocked.visible = true
+		_unlocked_colour(true)
+
+
+## The NEW STYLE row in the theme colour with its glow (a look just unlocked),
+## or in grey without it (the next look to earn).
+func _unlocked_colour(goal: bool) -> void:
+	_unlocked_goal = goal
+	var c := MUTED if goal else _neon
+	_unlocked.label_settings.font_color = c
+	_unlocked.label_settings.shadow_color = Color(c, 0.0 if goal else 0.32)
+
+
 ## INTRUSO's result, on the game over panel: the IQ, its band, the scale with
 ## the record before (best_before), the right answers out of 24 and the
 ## disclaimer. note: "" a test, "daily" the daily attempt that counts,
@@ -385,6 +409,7 @@ func show_result(
 		_record.text = tr("NEW_RECORD")
 	else:
 		_record.text = tr("BEST_IQ") % best_before if best_before > 0 else ""
+	_record_plain = _record.text
 	_record.label_settings.font_color = _neon if new_record else MUTED
 	_record.modulate.a = 1.0
 	_new_record = new_record
@@ -393,6 +418,7 @@ func show_result(
 	_note.text = tr(notes[note]) if notes.has(note) else ""
 	_note.visible = notes.has(note)
 	_unlocked.visible = false
+	_unlocked_colour(false)
 	_share.visible = can_share
 	set_continue_offer("", 0)
 	_tap_hint.visible = false
@@ -546,7 +572,7 @@ func share_image(
 	elif riddle != null:
 		mode_name = tr("CARD_IQ") % mode_name
 	return await _card.render(
-		world, center, view, _neon, mode_name, _final.text, _record.text, _new_record, riddle
+		world, center, view, _neon, mode_name, _final.text, _record_plain, _new_record, riddle
 	)
 
 
@@ -566,6 +592,8 @@ func set_hue(hue: float) -> void:
 	_last_hue = hue
 	_neon = Color.from_hsv(hue / 360.0, 0.78, 1.0)
 	for l in _neon_labels:
+		if l == _unlocked and _unlocked_goal:
+			continue  # a look still to earn stays grey
 		l.label_settings.font_color = _neon
 		l.label_settings.shadow_color = Color(_neon, 0.32)
 	_score.label_settings.shadow_color = Color(_neon, 0.4)

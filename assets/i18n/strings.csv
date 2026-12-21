@@ -254,3 +254,5 @@ NEXT_CHALLENGE_READY,New challenge ready,Nuova sfida pronta,Nuevo reto listo,Nov
 STREAK_DAYS_LINE,%d days in a row,%d giorni di fila,%d días seguidos,%d dias seguidos,%d Tage in Folge,%d jours d'affilée
 STREAK_MILESTONE,%d DAYS IN A ROW!,%d GIORNI DI FILA!,¡%d DÍAS SEGUIDOS!,%d DIAS SEGUIDOS!,%d TAGE IN FOLGE!,%d JOURS D'AFFILÉE !
 STREAK_SHARE,%d days in a row.,%d giorni di fila.,%d días seguidos.,%d dias seguidos.,%d Tage in Folge.,%d jours d'affilée.
+TO_GO,%d TO GO,ANCORA %d,FALTAN %d,FALTAM %d,NOCH %d,ENCORE %d
+LOOK_GOAL,%s AT %d: %d TO GO,%s A %d: ANCORA %d,%s A %d: FALTAN %d,%s EM %d: FALTAM %d,%s BEI %d: NOCH %d,%s À %d : ENCORE %d
