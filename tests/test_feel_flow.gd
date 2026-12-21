@@ -515,7 +515,11 @@ func _test_score_counts_up() -> void:
 	var game = await _game()
 	_end_run(game, 40)
 	_check(game.hud._final.text != "40", "the score counts up (shows %s at first)" % game.hud._final.text)
-	for i in 20:
+	# The count is a tween on real time (COUNT_TIME): wait for it, not for a
+	# number of frames, whose length depends on the machine.
+	for i in 120:
+		if game.hud.count_done():
+			break
 		await process_frame
 		game._process(DT)
 	_check(game.hud._final.text == "40" and game.hud.count_done(), "and lands on the score (%s)" % game.hud._final.text)

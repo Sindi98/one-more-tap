@@ -148,8 +148,15 @@ func set_neon(color: Color) -> void:
 	for l in _neon_labels:
 		l.label_settings.font_color = _neon
 		l.label_settings.shadow_color = Color(_neon, 0.32)
-	if visible:
-		refresh()
+	if not visible or _shop == null:
+		return
+	# Not refresh(): the cards' boxes are in their rarity's colour. Only their
+	# last line can be in the theme colour (WEARING, ACTIVE).
+	UiKit.style_picker(_tabs, _tab, _display, 26, _neon)
+	for id in _cards:
+		var labels: Array[Label] = _cards[id].get_meta("labels")
+		labels[2].label_settings.font_color = _card_state(id)[1]
+	UiKit.style_button(_action, _display, 34, UiKit.MUTED if _action.disabled else _neon)
 
 
 ## How a purchase or a restore went, in a line under the big button.

@@ -87,6 +87,7 @@ var _body_bold: Font
 var _neon := Color.from_hsv(188.0 / 360.0, 0.78, 1.0)
 var _last_hue := -1000.0
 var _neon_labels: Array[Label] = []  ## labels whose colour follows the theme
+var _stale := {}  ## panel -> true: the theme colour moved while it was hidden (see _recolour)
 var _mode := "zigzag"
 var _digits := 0  ## scores are padded with zeros to this many digits
 var _banner_h := 0.0  ## height of the ad banner along the bottom edge, 0 if none
@@ -630,21 +631,43 @@ func set_hue(hue: float) -> void:
 		_reason.label_settings.shadow_color = Color(_neon, 0.3)
 		_iq_bar.color = _neon
 		_iq_bar.queue_redraw()
-	UiKit.style_button(_retry, _display, 40, _neon)
-	UiKit.style_button(_continue, _display, 40, _neon)
-	UiKit.style_button(_mistakes, _display, 40, _neon)
-	UiKit.style_button(_refill, _display, 40, _neon)
-	UiKit.style_button(_resume_button, _display, 40, _neon)
-	UiKit.style_button(_styles, _display, 28, _neon)
-	UiKit.style_button(_hockey, _display, 28, _neon)
-	_style_daily()
-	_style_mode_buttons()
 	for v in _lives_views:
 		v.color = _neon
 		v.queue_redraw()
-	shop_panel.set_neon(_neon)
-	review_panel.set_neon(_neon)
-	lobby_panel.set_neon(_neon)
+	# Buttons only on the screen in view: the others take the colour when
+	# they open (_set_panel). In a run no screen is in view.
+	for p in _hue_panels():
+		_stale[p] = true
+		if p.visible:
+			_recolour(p)
+
+
+## The screens with buttons in the theme colour.
+func _hue_panels() -> Array[Control]:
+	return [_start, _over, _pause, _no_lives, shop_panel, review_panel, lobby_panel]
+
+
+## The theme-coloured buttons of `panel` take the current colour.
+func _recolour(panel: Control) -> void:
+	_stale.erase(panel)
+	if panel == _start:
+		UiKit.style_button(_styles, _display, 28, _neon)
+		UiKit.style_button(_hockey, _display, 28, _neon)
+		_style_daily()
+		_style_mode_buttons()
+	elif panel == _over:
+		for b in [_retry, _continue, _mistakes]:
+			UiKit.style_button(b, _display, 40, _neon)
+	elif panel == _pause:
+		UiKit.style_button(_resume_button, _display, 40, _neon)
+	elif panel == _no_lives:
+		UiKit.style_button(_refill, _display, 40, _neon)
+	elif panel == shop_panel:
+		shop_panel.set_neon(_neon)
+	elif panel == review_panel:
+		review_panel.set_neon(_neon)
+	elif panel == lobby_panel:
+		lobby_panel.set_neon(_neon)
 
 
 # --- building --------------------------------------------------------------
@@ -1073,6 +1096,8 @@ func _safe_insets() -> Vector4:
 func _set_panel(panel: Control) -> void:
 	for p in [_start, _over, _pause, _revive, _no_lives, _count, shop_panel, review_panel, lobby_panel]:
 		p.visible = p == panel
+	if panel != null and _stale.has(panel):
+		_recolour(panel)  # the theme colour moved while it was hidden
 	_pause_button.visible = false  # show_playing and show_revive show it
 	# Not on the pause screen: PRIVACY's corner is where the pause button was,
 	# and a second tap there, to resume, would open the privacy page.

@@ -127,41 +127,69 @@ static func pad_button(text: String, min_size: Vector2) -> PadButton:
 	return b
 
 
+## An outlined button in `accent`. A button keeps the boxes it was first
+## styled with: a new colour only edits them, in one theme notification, and
+## the same style again does nothing (the theme colour moves often: see
+## Hud.set_hue).
 static func style_button(b: Button, font: Font, font_size: int, accent: Color) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(SHADE, 0.7)
-	normal.border_color = accent
-	normal.set_border_width_all(3)
-	normal.set_corner_radius_all(8)
-	normal.set_content_margin_all(14)
-	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(accent, 0.28)
-	for state in ["normal", "hover", "focus", "disabled"]:
-		b.add_theme_stylebox_override(state, normal)
-	b.add_theme_stylebox_override("pressed", pressed)
-	b.add_theme_font_override("font", font)
-	b.add_theme_font_size_override("font_size", font_size)
-	for state in ["font_color", "font_hover_color", "font_focus_color"]:
-		b.add_theme_color_override(state, accent)
-	b.add_theme_color_override("font_pressed_color", INK)
+	_style(b, font, font_size, accent, false)
 
 
 ## The chosen button of a picker (modes, shop tabs) is filled with `accent`,
-## the others are outlined.
+## the others are outlined in grey.
 static func style_picker(
 	buttons: Dictionary, chosen: String, font: Font, font_size: int, accent: Color
 ) -> void:
 	for key in buttons:
 		var b: Button = buttons[key]
 		if key == chosen:
-			style_button(b, font, font_size, accent)
-			var on := b.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
-			on.bg_color = accent
-			for state in ["normal", "hover", "focus", "pressed", "disabled"]:
-				b.add_theme_stylebox_override(state, on)
-			for state in [
-				"font_color", "font_hover_color", "font_focus_color", "font_pressed_color"
-			]:
-				b.add_theme_color_override(state, SHADE)
+			_style(b, font, font_size, accent, true)
 		else:
-			style_button(b, font, font_size, MUTED)
+			_style(b, font, font_size, MUTED, false)
+
+
+const _BOXES := "omt_boxes"  ## [outline, pressed, filled]: the boxes a button keeps
+const _STYLE := "omt_style"  ## [filled, accent, font, font_size] the button is drawn in
+
+
+static func _style(b: Button, font: Font, font_size: int, accent: Color, filled: bool) -> void:
+	var style := [filled, accent, font, font_size]
+	var old: Array = b.get_meta(_STYLE, [])
+	if old == style:
+		return
+	var boxes := _boxes(b)
+	var outline: StyleBoxFlat = boxes[0]
+	var pressed: StyleBoxFlat = boxes[1]
+	var full: StyleBoxFlat = boxes[2]
+	b.begin_bulk_theme_override()
+	outline.border_color = accent
+	pressed.border_color = accent
+	pressed.bg_color = Color(accent, 0.28)
+	full.border_color = accent
+	full.bg_color = accent
+	if old.is_empty() or old[0] != filled:
+		for state in ["normal", "hover", "focus", "disabled"]:
+			b.add_theme_stylebox_override(state, full if filled else outline)
+		b.add_theme_stylebox_override("pressed", full if filled else pressed)
+	if old.is_empty() or old[2] != font:
+		b.add_theme_font_override("font", font)
+	if old.is_empty() or old[3] != font_size:
+		b.add_theme_font_size_override("font_size", font_size)
+	for state in ["font_color", "font_hover_color", "font_focus_color"]:
+		b.add_theme_color_override(state, SHADE if filled else accent)
+	b.add_theme_color_override("font_pressed_color", SHADE if filled else INK)
+	b.end_bulk_theme_override()
+	b.set_meta(_STYLE, style)
+
+
+static func _boxes(b: Button) -> Array:
+	if b.has_meta(_BOXES):
+		return b.get_meta(_BOXES)
+	var outline := StyleBoxFlat.new()
+	outline.bg_color = Color(SHADE, 0.7)
+	outline.set_border_width_all(3)
+	outline.set_corner_radius_all(8)
+	outline.set_content_margin_all(14)
+	var boxes := [outline, outline.duplicate(), outline.duplicate()]
+	b.set_meta(_BOXES, boxes)
+	return boxes
